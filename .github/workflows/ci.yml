@@ -1,0 +1,19 @@
+name: CI                      # the name you see in the GitHub "Actions" tab
+
+on:                           # WHEN to run
+  push:                       # every push
+  pull_request:               # every pull request
+
+jobs:
+  checks:                     # one job, called "checks"
+    runs-on: ubuntu-latest    # GitHub gives a free Linux computer
+    steps:
+      - uses: actions/checkout@v4          # 1. download my code
+      - uses: subosito/flutter-action@v2   # 2. install Flutter
+        with:
+          channel: stable
+          cache: true                      #    keep downloads, so it is faster
+      - run: flutter pub get               # 3. install packages
+      - run: dart format --output=none --set-exit-if-changed .   # 4. fail if code is not formatted
+      - run: flutter analyze               # 5. find bugs and style problems
+      - run: flutter test                  # 6. run my unit tests
