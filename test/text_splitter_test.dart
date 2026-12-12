@@ -39,10 +39,10 @@ void main() {
   // Known limit: a dot inside a number cuts the sentence in two.
   // This test shows today's behaviour. We will fix it in Week 2.
   test('known limit: 3.14 is cut at the dot', () {
-    expect(splitter.split('Pi is 3.14 today').map(describe), [
+    expect(splitter.split('Pi is 3.14 today.').map(describe), [
       'W:Pi is 3.',
       'P:300',
-      'W:14 today',
+      'W:14 today.',
     ]);
   });
 }
