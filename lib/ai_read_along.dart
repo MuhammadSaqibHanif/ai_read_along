@@ -4,6 +4,7 @@ export 'src/model/speech_part.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script.dart';
 export 'src/text/script_detector.dart';
+export 'src/text/segmenter.dart';
 
 class AiReadAlong {
   Future<String?> getPlatformVersion() {
