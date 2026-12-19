@@ -1,5 +1,7 @@
 # ai_read_along
 
+[![CI](https://github.com/MuhammadSaqibHanif/ai_read_along/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadSaqibHanif/ai_read_along/actions/workflows/ci.yml)
+
 Speak streamed AI answers with word highlight and a voice per language part.
 
 > **Status: v0.0.1 preview.** The text pipeline works and is tested.
