@@ -1,7 +1,8 @@
 name: ai_read_along
-description: "A new Flutter plugin project."
+description: "Speaks streamed AI answers with word highlight and a voice per language part. Dart text pipeline preview: Markdown cleaner and script-aware segmenter."
 version: 0.0.1
-homepage:
+repository: https://github.com/MuhammadSaqibHanif/ai_read_along
+issue_tracker: https://github.com/MuhammadSaqibHanif/ai_read_along/issues
 
 environment:
   sdk: ^3.13.5
