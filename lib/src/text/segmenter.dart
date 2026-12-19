@@ -28,6 +28,7 @@ class Segmenter {
   }
 
   // Same working like segment(), but runs in a separate thread, good for heavy tasks.
+  // Not supported on Flutter Web.
   Future<List<SpeechPart>> segmentAsync(String text) {
     return Isolate.run(() => segment(text));
   }
