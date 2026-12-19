@@ -31,4 +31,23 @@ void main() {
       'W:arabic:مرحبا بك.',
     ]);
   });
+
+  test('segmentAsync gives the same result as segment', () async {
+    const text = 'Say مرحبا now.';
+
+    final normal = segmenter.segment(text);
+    final asyncResult = await segmenter.segmentAsync(text);
+
+    expect(asyncResult.map(describe), normal.map(describe));
+  });
+
+  test('segmentAsync works with a very long text', () async {
+    final text = 'Hello there. ' * 2000;
+
+    final parts = await segmenter.segmentAsync(text);
+
+    expect(describe(parts.first), 'W:latin:Hello there.');
+
+    expect(parts.length, greaterThan(1000));
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import '../model/speech_part.dart';
 import 'script_detector.dart';
 import 'text_splitter.dart';
@@ -23,5 +25,10 @@ class Segmenter {
           ],
         },
     ];
+  }
+
+  // Same working like segment(), but runs in a separate thread, good for heavy tasks.
+  Future<List<SpeechPart>> segmentAsync(String text) {
+    return Isolate.run(() => segment(text));
   }
 }
