@@ -4,8 +4,8 @@
 
 Speak streamed AI answers with word highlight and a voice per language part.
 
-> **Status: v0.0.1 preview.** The text pipeline works and is tested.
-> Native voice for Android and iOS is coming next.
+> **Status: v0.1.0 preview.** Speak and word highlight work on Android and iOS.
+> The controller (queue, pause, resume) is coming next.
 
 ## Why this package
 
@@ -26,6 +26,32 @@ A text-to-speech voice would read symbols like "star star" and use one voice for
 | `ScriptDetector` | Finds the writing system of a character |
 | `Segmenter` | Combines the steps above into a list of `SpeechPart` |
 | `Segmenter.segmentAsync` | The same, in a background isolate (for long text) |
+
+## Speak and highlight
+
+```dart
+final readAlong = AiReadAlong();
+
+// Create AiReadAlong after the app has started (for example in initState),
+// not as a top-level variable before runApp.
+
+readAlong.wordRanges.listen((range) {
+  // range.start and range.end are positions in the text you passed to speak().
+  setState(() => highlight = range);
+});
+
+await readAlong.speak(
+  const TextCleaner().clean('Hello **world**!'),
+  languageTag: 'en-US',
+);
+
+await readAlong.stop();
+```
+
+- Android uses `TextToSpeech`, iOS uses `AVSpeechSynthesizer`.
+- `wordRanges` sends `(start, end)` for each spoken word. `done` fires when speech ends.
+- The same Dart code works on both phones (the bridge is generated with Pigeon).
+- Not supported on Flutter Web.
 
 ## Install
 
@@ -76,9 +102,10 @@ final parts = await segmenter.segmentAsync(longText);
 ## Roadmap
 
 - [x] Markdown cleaner, text splitter, script-aware segmenter
-- [ ] Android voice (Kotlin `TextToSpeech`) with word events
-- [ ] iOS voice (Swift `AVSpeechSynthesizer`) with word events
+- [x] Android voice (Kotlin `TextToSpeech`) with word events
+- [x] iOS voice (Swift `AVSpeechSynthesizer`) with word events
 - [ ] `ReadAlongController` for streamed answers (queue, pause, resume, stop)
+- [ ] Voice per language part (use `Segmenter` parts with different `languageTag`)
 - [ ] Example app with Clean Architecture and BLoC
 
 ## License

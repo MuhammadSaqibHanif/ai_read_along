@@ -1,3 +1,10 @@
+## 0.1.0
+
+* `AiReadAlong.speak(text, languageTag:)` and `stop()` on Android and iOS.
+* `wordRanges` and `done` streams for word highlight.
+* Pigeon bridge between Dart, Kotlin and Swift.
+* Example app with Speak, Stop and a yellow highlighted word.
+
 ## 0.0.1
 
 * First preview release.
