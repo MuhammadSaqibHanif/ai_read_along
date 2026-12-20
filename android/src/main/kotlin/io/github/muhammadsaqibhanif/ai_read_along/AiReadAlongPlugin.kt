@@ -1,38 +1,38 @@
 package io.github.muhammadsaqibhanif.ai_read_along
 
+import android.speech.tts.TextToSpeech
 import io.flutter.embedding.engine.plugins.FlutterPlugin
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.MethodChannel.MethodCallHandler
-import io.flutter.plugin.common.MethodChannel.Result
+import java.util.Locale
 
-/** AiReadAlongPlugin */
-class AiReadAlongPlugin :
-    FlutterPlugin,
-    MethodCallHandler {
-    // The MethodChannel that will the communication between Flutter and native Android
-    //
-    // This local reference serves to register the plugin with the Flutter Engine and unregister it
-    // when the Flutter Engine is detached from the Activity
-    private lateinit var channel: MethodChannel
+// The plugin "takes the job" ReadAlongHostApi: it must have speak() and stop().
+class AiReadAlongPlugin : FlutterPlugin, ReadAlongHostApi {
+    private var tts: TextToSpeech? = null
+    private var ready = false
 
-    override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
-        channel = MethodChannel(flutterPluginBinding.binaryMessenger, "ai_read_along")
-        channel.setMethodCallHandler(this)
-    }
-
-    override fun onMethodCall(
-        call: MethodCall,
-        result: Result
-    ) {
-        if (call.method == "getPlatformVersion") {
-            result.success("Android ${android.os.Build.VERSION.RELEASE}")
-        } else {
-            result.notImplemented()
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        // Tell Pigeon: "this class does the work".
+        ReadAlongHostApi.setUp(binding.binaryMessenger, this)
+        // Start Android's voice engine. The lambda runs when it is ready.
+        tts = TextToSpeech(binding.applicationContext) { status ->
+            ready = status == TextToSpeech.SUCCESS
         }
     }
 
+    override fun speak(request: SpeakRequest) {
+        val engine = tts ?: return
+        if (!ready) return
+        engine.language = Locale.forLanguageTag(request.languageTag)
+        engine.speak(request.text, TextToSpeech.QUEUE_FLUSH, null, "ai_read_along")
+    }
+
+    override fun stop() {
+        tts?.stop()
+    }
+
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        channel.setMethodCallHandler(null)
+        ReadAlongHostApi.setUp(binding.binaryMessenger, null)
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
     }
 }
