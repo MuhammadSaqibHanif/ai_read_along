@@ -15,7 +15,11 @@ class DemoPage extends StatefulWidget {
 class _DemoPageState extends State<DemoPage> {
   final _readAlong = AiReadAlong();
   final _controller = TextEditingController(
-    text: 'Hello **world**! This is my first package speaking.',
+    text:
+        'Great question! Here are **3 tips** for learning Flutter:\n\n'
+        '- Build small apps every week.\n'
+        '- Read the official docs.\n'
+        '- Ask an AI, then test the answer.',
   );
 
   String _spoken = ''; // the cleaned text that is being read
@@ -99,7 +103,15 @@ class _DemoPageState extends State<DemoPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(controller: _controller, maxLines: 4),
+            TextField(
+              controller: _controller,
+              minLines: 6,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'AI answer (Markdown)',
+              ),
+            ),
             const SizedBox(height: 16),
             Row(
               children: [

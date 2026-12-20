@@ -72,3 +72,7 @@ flutter:
   #
   # For details regarding fonts in packages, see
   # https://flutter.dev/to/font-from-package
+
+screenshots:
+  - description: 'Spoken word highlighted on iOS'
+    path: screenshots/ios_highlight.png
