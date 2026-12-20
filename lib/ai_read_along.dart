@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'src/messages.g.dart';
 import 'ai_read_along_platform_interface.dart';
 
@@ -8,15 +10,35 @@ export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
 
-class AiReadAlong {
+// Records: a small bundle of values, here (start, end).
+typedef WordRange = ({int start, int end});
+
+class AiReadAlong implements ReadAlongFlutterApi {
+  AiReadAlong() {
+    // Tell Pigeon: "the phone's calls come to this object".
+    ReadAlongFlutterApi.setUp(this);
+  }
+
   // The "waiter": it calls the Kotlin "kitchen" through Pigeon.
   final ReadAlongHostApi _host = ReadAlongHostApi();
+  final _words = StreamController<WordRange>.broadcast();
+  final _done = StreamController<void>.broadcast();
+
+  // The app listens to these to highlight the word.
+  Stream<WordRange> get wordRanges => _words.stream;
+  Stream<void> get done => _done.stream;
 
   Future<void> speak(String text, {String languageTag = 'en-US'}) {
     return _host.speak(SpeakRequest(text: text, languageTag: languageTag));
   }
 
   Future<void> stop() => _host.stop();
+
+  @override
+  void onWordRange(int start, int end) => _words.add((start: start, end: end));
+
+  @override
+  void onDone() => _done.add(null);
 
   Future<String?> getPlatformVersion() {
     return AiReadAlongPlatform.instance.getPlatformVersion();

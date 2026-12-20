@@ -12,6 +12,7 @@ class MockAiReadAlongPlatform
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final AiReadAlongPlatform initialPlatform = AiReadAlongPlatform.instance;
 
   test('$MethodChannelAiReadAlong is the default instance', () {
