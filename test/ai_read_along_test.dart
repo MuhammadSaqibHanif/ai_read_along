@@ -1,8 +1,8 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:ai_read_along/ai_read_along.dart';
-import 'package:ai_read_along/src/messages.g.dart';
 import 'package:ai_read_along/ai_read_along_method_channel.dart';
 import 'package:ai_read_along/ai_read_along_platform_interface.dart';
+import 'package:ai_read_along/src/messages.g.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 class MockAiReadAlongPlatform
@@ -110,5 +110,24 @@ void main() {
     await readAlong.stop();
     await readAlong.resume(); // does nothing
     expect(host.spoken.length, 1);
+  });
+
+  test('pause does not send done, so the highlight can stay', () async {
+    final host = FakeHost();
+    final readAlong = AiReadAlong(host: host);
+    var doneCount = 0;
+    final sub = readAlong.done.listen((_) => doneCount++);
+
+    final playing = readAlong.speakParts([const Words('Hi', Script.latin)]);
+    await pumpEventQueue();
+    await readAlong.pause();
+    await playing;
+    await pumpEventQueue();
+    expect(doneCount, 0);
+
+    await readAlong.stop(); // stop does send done
+    await pumpEventQueue();
+    expect(doneCount, 1);
+    await sub.cancel();
   });
 }

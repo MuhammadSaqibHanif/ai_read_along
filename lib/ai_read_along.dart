@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'src/messages.g.dart';
-import 'src/model/voice_map.dart';
-import 'src/model/speech_part.dart';
 import 'ai_read_along_platform_interface.dart';
+import 'src/messages.g.dart';
+import 'src/model/speech_part.dart';
+import 'src/model/voice_map.dart';
 
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
@@ -31,6 +31,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
   final _words = StreamController<WordRange>.broadcast();
   final _partRanges = StreamController<PartRange>.broadcast();
   final _done = StreamController<void>.broadcast();
+  // Only for us: wakes the play loop. The app does not see it.
+  final _finished = StreamController<void>.broadcast();
 
   // What we are playing now.
   List<SpeechPart> _parts = const [];
@@ -64,8 +66,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _stopped = true;
     _paused = false; // a stopped answer cannot be resumed
     await _host.stop();
-    // A stopped voice may not send done, so we release the waiting loop.
+    // A stopped voice may not send done, so we send it ourselves.
     _done.add(null);
+    _finished.add(null);
   }
 
   @override
@@ -78,7 +81,10 @@ class AiReadAlong implements ReadAlongFlutterApi {
   }
 
   @override
-  void onDone() => _done.add(null);
+  void onDone() {
+    _done.add(null);
+    _finished.add(null);
+  }
 
   Future<String?> getPlatformVersion() {
     return AiReadAlongPlatform.instance.getPlatformVersion();
@@ -109,7 +115,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
       _resumeOffset = 0;
     }
     await _host.stop();
-    _done.add(null);
+    // Wake the loop, but do NOT send done: the highlight stays on the word.
+    _finished.add(null);
   }
 
   // Continues after pause() from the word that was speaking.
@@ -130,7 +137,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
             _pausedInWords = true;
             _offset = i == fromPart ? fromOffset : 0;
             _lastStart = _offset;
-            final finished = done.first; // listen BEFORE we start speaking
+            final finished = _finished.stream.first; // listen BEFORE we speak
             await speak(
               text.substring(_offset),
               languageTag: _voiceMap.tagFor(script),
