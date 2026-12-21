@@ -19,30 +19,35 @@ class _DemoPageState extends State<DemoPage> {
         'Great question! Here are **3 tips** for learning Flutter:\n\n'
         '- Build small apps every week.\n'
         '- Read the official docs.\n'
-        '- Ask an AI, then test the answer.',
+        '- Ask an AI, then test the answer.\n\n'
+        'In Arabic we say: مرحبا بالعالم',
   );
 
-  String _spoken = ''; // the cleaned text that is being read
-  int _start = -1; // the word being spoken now (-1 = none)
+  // The parts we are reading (Words and Pause), from the Segmenter.
+  List<SpeechPart> _parts = const [];
+  int _activePart = -1; // which part is speaking now (-1 = none)
+  int _start = -1; // the word inside that part (-1 = none)
   int _end = -1;
   final _subs = <StreamSubscription<Object?>>[];
 
   @override
   void initState() {
     super.initState();
-    // Android tells us which word is spoken; we remember it and redraw.
+    // partRanges tells us the part AND the word inside it.
     _subs.add(
-      _readAlong.wordRanges.listen((r) {
+      _readAlong.partRanges.listen((r) {
         setState(() {
+          _activePart = r.part;
           _start = r.start;
           _end = r.end;
         });
       }),
     );
-    // When the voice finishes, remove the highlight.
+    // When a part finishes, remove the highlight.
     _subs.add(
       _readAlong.done.listen((_) {
         setState(() {
+          _activePart = -1;
           _start = -1;
           _end = -1;
         });
@@ -59,46 +64,59 @@ class _DemoPageState extends State<DemoPage> {
     super.dispose();
   }
 
-  void _speak() {
-    // Brain first (clean Markdown), then the mouth (speak).
+  Future<void> _speak() async {
+    // Brain: clean the Markdown, then cut into parts with a script each.
     final clean = const TextCleaner().clean(_controller.text);
+    final parts = await const Segmenter().segmentAsync(clean);
+    if (!mounted) return;
     setState(() {
-      _spoken = clean;
+      _parts = parts;
+      _activePart = -1;
       _start = -1;
       _end = -1;
     });
-    _readAlong.speak(clean);
+    // Mouth: one part after another, each with the voice of its script.
+    await _readAlong.speakParts(parts);
   }
 
-  // Cut the text in 3 pieces: before the word, the word, after the word.
+  // Draw all Words parts; only the active one gets a yellow word.
   Widget _highlighted(BuildContext context) {
     final style = Theme.of(context).textTheme.titleLarge;
-    if (_start < 0 || _end > _spoken.length || _start >= _end) {
-      return Text(_spoken, style: style);
-    }
-    return Text.rich(
-      TextSpan(
-        style: style,
-        children: [
-          TextSpan(text: _spoken.substring(0, _start)),
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < _parts.length; i++) {
+      final part = _parts[i];
+      if (part is! Words) continue;
+      final text = part.text;
+      final active =
+          i == _activePart &&
+          _start >= 0 &&
+          _start < _end &&
+          _end <= text.length;
+      if (active) {
+        spans.add(TextSpan(text: text.substring(0, _start)));
+        spans.add(
           TextSpan(
-            text: _spoken.substring(_start, _end),
+            text: text.substring(_start, _end),
             style: const TextStyle(
               backgroundColor: Colors.yellow,
               fontWeight: FontWeight.bold,
             ),
           ),
-          TextSpan(text: _spoken.substring(_end)),
-        ],
-      ),
-    );
+        );
+        spans.add(TextSpan(text: text.substring(_end)));
+      } else {
+        spans.add(TextSpan(text: text));
+      }
+      spans.add(const TextSpan(text: ' '));
+    }
+    return Text.rich(TextSpan(style: style, children: spans));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('ai_read_along')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
