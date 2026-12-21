@@ -45,6 +45,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
   int _offset = 0;
   int _lastStart = 0; // start of the last spoken word, in the full part text
 
+  // Only one play loop may run. A new loop gets a new number, so an old one
+  // that wakes up late knows it must stop and must not touch the state.
+  int _runId = 0;
+  bool _playing = false;
+
   // Pause remembers where to continue.
   bool _paused = false;
   bool _pausedInWords = false;
@@ -102,7 +107,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
   // Stops the voice now and remembers the word. Use resume() to continue.
   Future<void> pause() async {
-    if (_parts.isEmpty || _paused) return;
+    if (!_playing || _paused) return; // nothing is speaking, nothing to pause
     _paused = true;
     _stopped = true;
     if (_pausedInWords) {
@@ -126,20 +131,26 @@ class AiReadAlong implements ReadAlongFlutterApi {
   }
 
   Future<void> _play({required int fromPart, required int fromOffset}) async {
+    final myRun = ++_runId;
     _stopped = false;
     _paused = false;
+    _playing = true;
     try {
       for (var i = fromPart; i < _parts.length; i++) {
-        if (_stopped) return;
+        // stopped, or a newer play started: this loop must end.
+        if (_stopped || myRun != _runId) return;
         _currentPart = i;
         switch (_parts[i]) {
           case Words(:final text, :final script):
             _pausedInWords = true;
-            _offset = i == fromPart ? fromOffset : 0;
-            _lastStart = _offset;
+            final wanted = i == fromPart ? fromOffset : 0;
+            // Never start after the end of the text (that would crash).
+            final start = wanted > text.length ? text.length : wanted;
+            _offset = start;
+            _lastStart = start;
             final finished = _finished.stream.first; // listen BEFORE we speak
             await speak(
-              text.substring(_offset),
+              text.substring(start),
               languageTag: _voiceMap.tagFor(script),
             );
             await finished;
@@ -149,10 +160,15 @@ class AiReadAlong implements ReadAlongFlutterApi {
         }
       }
     } finally {
-      // After a pause we keep the position, otherwise we start clean.
-      if (!_paused) {
-        _currentPart = 0;
-        _offset = 0;
+      // Only the newest loop cleans up.
+      if (myRun == _runId) {
+        _playing = false;
+        // After a pause we keep the position, otherwise we start clean.
+        if (!_paused) {
+          _currentPart = 0;
+          _offset = 0;
+          _lastStart = 0;
+        }
       }
     }
   }

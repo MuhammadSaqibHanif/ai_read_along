@@ -130,4 +130,43 @@ void main() {
     expect(doneCount, 1);
     await sub.cancel();
   });
+
+  test('stop, then pause, then resume does not crash', () async {
+    final host = FakeHost();
+    final readAlong = AiReadAlong(host: host);
+
+    final playing = readAlong.speakParts([
+      const Words('A long sentence here', Script.latin),
+    ]);
+    await pumpEventQueue();
+    readAlong.onWordRange(10, 14);
+    await readAlong.stop();
+    await playing;
+
+    await readAlong.pause(); // nothing is speaking, so nothing happens
+    expect(readAlong.isPaused, isFalse);
+    await readAlong.resume(); // does nothing
+    expect(host.spoken.length, 1);
+  });
+
+  test('speaking new parts after a pause starts clean', () async {
+    final host = FakeHost();
+    final readAlong = AiReadAlong(host: host);
+
+    final playing = readAlong.speakParts([
+      const Words('A long sentence here', Script.latin),
+    ]);
+    await pumpEventQueue();
+    readAlong.onWordRange(12, 20);
+    await readAlong.pause();
+    await playing;
+
+    final playing2 = readAlong.speakParts([const Words('Hi', Script.latin)]);
+    await pumpEventQueue();
+    expect(host.spoken.last.text, 'Hi');
+    expect(readAlong.isPaused, isFalse);
+
+    readAlong.onDone();
+    await playing2;
+  });
 }
