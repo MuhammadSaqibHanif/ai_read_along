@@ -1,3 +1,10 @@
+## 0.2.0
+
+* `AiReadAlong.speakParts`: reads `Segmenter` parts one by one, each with the voice for its script.
+* `VoiceMap`: choose the voice language for each writing system.
+* `partRanges` stream: the word range plus the index of the speaking part.
+* Example app reads mixed English and Arabic text.
+
 ## 0.1.0
 
 * `AiReadAlong.speak(text, languageTag:)` and `stop()` on Android and iOS.

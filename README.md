@@ -4,8 +4,10 @@
 
 Speak streamed AI answers with word highlight and a voice per language part.
 
-> **Status: v0.1.0 preview.** Speak and word highlight work on Android and iOS.
-> The controller (queue, pause, resume) is coming next.
+> **Status: v0.2.0 preview.** Speak, word highlight and a voice per language
+> work on Android and iOS. The controller (queue, pause, resume) is coming next.
+
+![ai_read_along demo: Markdown answer, clean text and a highlighted Arabic word](https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/ios_highlight.png)
 
 ## Why this package
 
@@ -26,6 +28,9 @@ A text-to-speech voice would read symbols like "star star" and use one voice for
 | `ScriptDetector` | Finds the writing system of a character |
 | `Segmenter` | Combines the steps above into a list of `SpeechPart` |
 | `Segmenter.segmentAsync` | The same, in a background isolate (for long text) |
+| `AiReadAlong` | `speak`, `stop`, `speakParts`, `wordRanges`, `partRanges`, `done` |
+| `VoiceMap` | Chooses the voice language for each writing system |
+| `SpeechPart` | `Words` (text and script) or `Pause` (duration) |
 
 ## Speak and highlight
 
@@ -53,11 +58,46 @@ await readAlong.stop();
 - The same Dart code works on both phones (the bridge is generated with Pigeon).
 - Not supported on Flutter Web.
 
+## A voice per language
+
+An AI answer often mixes languages. `speakParts` reads each part with the
+voice of its writing system (for example English, then Arabic).
+
+```dart
+final readAlong = AiReadAlong();
+
+final clean = const TextCleaner().clean(answer);
+final parts = await const Segmenter().segmentAsync(clean);
+
+// partRanges tells you which part and which word is spoken now.
+readAlong.partRanges.listen((r) {
+  setState(() {
+    activePart = r.part;
+    start = r.start;
+    end = r.end;
+  });
+});
+
+await readAlong.speakParts(parts);
+```
+
+Change the voice languages with `VoiceMap`:
+
+```dart
+await readAlong.speakParts(
+  parts,
+  voiceMap: const VoiceMap(latin: 'en-GB', arabic: 'ar-EG'),
+);
+```
+
+The phone must have a voice for the language. Install it in the phone's
+text-to-speech settings.
+
 ## Install
 
 ```yaml
 dependencies:
-  ai_read_along: ^0.0.1
+  ai_read_along: ^0.2.0
 ```
 
 ## Example
@@ -105,7 +145,7 @@ final parts = await segmenter.segmentAsync(longText);
 - [x] Android voice (Kotlin `TextToSpeech`) with word events
 - [x] iOS voice (Swift `AVSpeechSynthesizer`) with word events
 - [ ] `ReadAlongController` for streamed answers (queue, pause, resume, stop)
-- [ ] Voice per language part (use `Segmenter` parts with different `languageTag`)
+- [x] Voice per language part (`speakParts` and `VoiceMap`)
 - [ ] Example app with Clean Architecture and BLoC
 
 ## License
