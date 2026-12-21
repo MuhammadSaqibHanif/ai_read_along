@@ -1,3 +1,12 @@
+## 0.3.0
+
+* `pause()`, `resume()` and `isPaused`: continue from the word that was speaking.
+* The highlight stays on the word while paused. `done` is sent only when speech really ends (finished or stopped).
+* `pause()` does nothing when nothing is speaking.
+* Safer playback: only one play loop runs at a time, and resume never starts after the end of the text.
+* Tests use a fake phone (`AiReadAlong(host: ...)`), so playback logic is tested without a device.
+* Example app has Pause and Resume buttons.
+
 ## 0.2.0
 
 * `AiReadAlong.speakParts`: reads `Segmenter` parts one by one, each with the voice for its script.

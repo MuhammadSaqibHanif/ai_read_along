@@ -1,6 +1,6 @@
 name: ai_read_along
 description: "Speaks streamed AI answers with word highlight on Android and iOS. Markdown cleaner, script-aware segmenter and native voice via Pigeon."
-version: 0.2.0
+version: 0.3.0
 repository: https://github.com/MuhammadSaqibHanif/ai_read_along
 issue_tracker: https://github.com/MuhammadSaqibHanif/ai_read_along/issues
 

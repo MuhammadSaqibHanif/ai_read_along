@@ -4,10 +4,12 @@
 
 Speak streamed AI answers with word highlight and a voice per language part.
 
-> **Status: v0.2.0 preview.** Speak, word highlight and a voice per language
-> work on Android and iOS. The controller (queue, pause, resume) is coming next.
+> **Status: v0.3.0 preview.** Speak, word highlight, a voice per language, and
+> pause and resume work on Android and iOS. A queue for streamed answers is next.
 
-![ai_read_along demo: Markdown answer, clean text and a highlighted Arabic word](https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/ios_highlight.png)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/readme_demo.png" width="320" alt="ai_read_along demo: a Markdown answer, the clean text and a highlighted Arabic word">
+</p>
 
 ## Why this package
 
@@ -93,11 +95,25 @@ await readAlong.speakParts(
 The phone must have a voice for the language. Install it in the phone's
 text-to-speech settings.
 
+## Pause and resume
+
+```dart
+await readAlong.speakParts(parts);
+
+await readAlong.pause();   // the voice stops, the highlight stays on the word
+await readAlong.resume();  // continues from the start of that word
+await readAlong.stop();    // stops for good, the highlight is cleared
+```
+
+- `isPaused` tells you which button to show.
+- `pause()` does nothing when nothing is speaking.
+- `stop()` after `pause()` cannot be resumed.
+
 ## Install
 
 ```yaml
 dependencies:
-  ai_read_along: ^0.2.0
+  ai_read_along: ^0.3.0
 ```
 
 ## Example
@@ -144,8 +160,9 @@ final parts = await segmenter.segmentAsync(longText);
 - [x] Markdown cleaner, text splitter, script-aware segmenter
 - [x] Android voice (Kotlin `TextToSpeech`) with word events
 - [x] iOS voice (Swift `AVSpeechSynthesizer`) with word events
-- [ ] `ReadAlongController` for streamed answers (queue, pause, resume, stop)
 - [x] Voice per language part (`speakParts` and `VoiceMap`)
+- [x] Pause and resume
+- [ ] Queue for streamed answers (add text while the voice is speaking)
 - [ ] Example app with Clean Architecture and BLoC
 
 ## License
