@@ -26,4 +26,11 @@ void main() {
 
     expect(await aiReadAlongPlugin.getPlatformVersion(), '42');
   });
+
+  test('partRanges reports the word range with a part index', () async {
+    final readAlong = AiReadAlong();
+    final future = readAlong.partRanges.first;
+    readAlong.onWordRange(2, 5);
+    expect(await future, (part: 0, start: 2, end: 5));
+  });
 }
