@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'src/messages.g.dart';
+import 'src/model/voice_map.dart';
 import 'ai_read_along_platform_interface.dart';
+
+import 'package:ai_read_along/src/model/speech_part.dart';
 
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
@@ -24,6 +27,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   final ReadAlongHostApi _host = ReadAlongHostApi();
   final _words = StreamController<WordRange>.broadcast();
   final _done = StreamController<void>.broadcast();
+  bool _stopped = false;
 
   // The app listens to these to highlight the word.
   Stream<WordRange> get wordRanges => _words.stream;
@@ -33,7 +37,12 @@ class AiReadAlong implements ReadAlongFlutterApi {
     return _host.speak(SpeakRequest(text: text, languageTag: languageTag));
   }
 
-  Future<void> stop() => _host.stop();
+  Future<void> stop() async {
+    _stopped = true;
+    await _host.stop();
+    // A stopped voice may not send done, so we release the waiting loop.
+    _done.add(null);
+  }
 
   @override
   void onWordRange(int start, int end) => _words.add((start: start, end: end));
@@ -43,5 +52,24 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
   Future<String?> getPlatformVersion() {
     return AiReadAlongPlatform.instance.getPlatformVersion();
+  }
+
+  // Plays the parts one by one, each part with the voice for its script.
+  Future<void> speakParts(
+    List<SpeechPart> parts, {
+    VoiceMap voiceMap = const VoiceMap(),
+  }) async {
+    _stopped = false;
+    for (final part in parts) {
+      if (_stopped) return;
+      switch (part) {
+        case Words(:final text, :final script):
+          final finished = done.first; // listen BEFORE we start speaking
+          await speak(text, languageTag: voiceMap.tagFor(script));
+          await finished;
+        case Pause(:final duration):
+          await Future<void>.delayed(duration);
+      }
+    }
   }
 }
