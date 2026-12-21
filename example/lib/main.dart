@@ -131,10 +131,20 @@ class _DemoPageState extends State<DemoPage> {
               ),
             ),
             const SizedBox(height: 16),
-            Row(
+            // Wrap puts the buttons on a second line if the phone is narrow.
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 FilledButton(onPressed: _speak, child: const Text('Speak')),
-                const SizedBox(width: 12),
+                OutlinedButton(
+                  onPressed: _readAlong.pause,
+                  child: const Text('Pause'),
+                ),
+                OutlinedButton(
+                  onPressed: _readAlong.resume,
+                  child: const Text('Resume'),
+                ),
                 OutlinedButton(
                   onPressed: _readAlong.stop,
                   child: const Text('Stop'),
