@@ -20,23 +20,41 @@ typedef WordRange = ({int start, int end});
 typedef PartRange = ({int part, int start, int end});
 
 class AiReadAlong implements ReadAlongFlutterApi {
-  AiReadAlong() {
+  // [host] is only for tests. Normal apps use the default one.
+  AiReadAlong({ReadAlongHostApi? host}) : _host = host ?? ReadAlongHostApi() {
     // Tell Pigeon: "the phone's calls come to this object".
     ReadAlongFlutterApi.setUp(this);
   }
 
-  // The "waiter": it calls the Kotlin "kitchen" through Pigeon.
-  final ReadAlongHostApi _host = ReadAlongHostApi();
+  // The "waiter": it calls the Kotlin/Swift "kitchen" through Pigeon.
+  final ReadAlongHostApi _host;
   final _words = StreamController<WordRange>.broadcast();
   final _partRanges = StreamController<PartRange>.broadcast();
   final _done = StreamController<void>.broadcast();
+
+  // What we are playing now.
+  List<SpeechPart> _parts = const [];
+  VoiceMap _voiceMap = const VoiceMap();
   bool _stopped = false;
   int _currentPart = 0;
+
+  // When we resume in the middle of a part, the phone counts from 0 again.
+  // _offset moves its numbers back to the full part text.
+  int _offset = 0;
+  int _lastStart = 0; // start of the last spoken word, in the full part text
+
+  // Pause remembers where to continue.
+  bool _paused = false;
+  bool _pausedInWords = false;
+  int _resumePart = 0;
+  int _resumeOffset = 0;
 
   // The app listens to these to highlight the word.
   Stream<WordRange> get wordRanges => _words.stream;
   Stream<PartRange> get partRanges => _partRanges.stream;
   Stream<void> get done => _done.stream;
+
+  bool get isPaused => _paused;
 
   Future<void> speak(String text, {String languageTag = 'en-US'}) {
     return _host.speak(SpeakRequest(text: text, languageTag: languageTag));
@@ -44,6 +62,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
   Future<void> stop() async {
     _stopped = true;
+    _paused = false; // a stopped answer cannot be resumed
     await _host.stop();
     // A stopped voice may not send done, so we release the waiting loop.
     _done.add(null);
@@ -51,8 +70,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
   @override
   void onWordRange(int start, int end) {
-    _words.add((start: start, end: end));
-    _partRanges.add((part: _currentPart, start: start, end: end));
+    final s = start + _offset;
+    final e = end + _offset;
+    _lastStart = s;
+    _words.add((start: s, end: e));
+    _partRanges.add((part: _currentPart, start: s, end: e));
   }
 
   @override
@@ -66,23 +88,65 @@ class AiReadAlong implements ReadAlongFlutterApi {
   Future<void> speakParts(
     List<SpeechPart> parts, {
     VoiceMap voiceMap = const VoiceMap(),
-  }) async {
+  }) {
+    _parts = parts;
+    _voiceMap = voiceMap;
+    return _play(fromPart: 0, fromOffset: 0);
+  }
+
+  // Stops the voice now and remembers the word. Use resume() to continue.
+  Future<void> pause() async {
+    if (_parts.isEmpty || _paused) return;
+    _paused = true;
+    _stopped = true;
+    if (_pausedInWords) {
+      // Continue from the start of the word that was speaking.
+      _resumePart = _currentPart;
+      _resumeOffset = _lastStart;
+    } else {
+      // We were in a Pause part: continue with the next part.
+      _resumePart = _currentPart + 1;
+      _resumeOffset = 0;
+    }
+    await _host.stop();
+    _done.add(null);
+  }
+
+  // Continues after pause() from the word that was speaking.
+  Future<void> resume() {
+    if (!_paused) return Future<void>.value();
+    return _play(fromPart: _resumePart, fromOffset: _resumeOffset);
+  }
+
+  Future<void> _play({required int fromPart, required int fromOffset}) async {
     _stopped = false;
+    _paused = false;
     try {
-      for (var i = 0; i < parts.length; i++) {
+      for (var i = fromPart; i < _parts.length; i++) {
         if (_stopped) return;
-        switch (parts[i]) {
+        _currentPart = i;
+        switch (_parts[i]) {
           case Words(:final text, :final script):
-            _currentPart = i;
+            _pausedInWords = true;
+            _offset = i == fromPart ? fromOffset : 0;
+            _lastStart = _offset;
             final finished = done.first; // listen BEFORE we start speaking
-            await speak(text, languageTag: voiceMap.tagFor(script));
+            await speak(
+              text.substring(_offset),
+              languageTag: _voiceMap.tagFor(script),
+            );
             await finished;
           case Pause(:final duration):
+            _pausedInWords = false;
             await Future<void>.delayed(duration);
         }
       }
     } finally {
-      _currentPart = 0;
+      // After a pause we keep the position, otherwise we start clean.
+      if (!_paused) {
+        _currentPart = 0;
+        _offset = 0;
+      }
     }
   }
 }
