@@ -1,3 +1,12 @@
+## 0.4.0
+
+* `speakStream(Stream<String>)`: speaks text that arrives in pieces. Each sentence is spoken as soon as it is complete.
+* `SentenceBuffer`: collects text pieces and returns complete sentences (also works for Arabic and for numbers like 3.14).
+* `parts` and `partsChanged`: read the parts that are being spoken, and get a signal when a new sentence is added.
+* `stop()` ends an open stream at once, even when no new text arrives.
+* `pause()` keeps collecting streamed text, and `resume()` continues.
+* Example app has a Stream button that sends an answer word by word.
+
 ## 0.3.0
 
 * `pause()`, `resume()` and `isPaused`: continue from the word that was speaking.

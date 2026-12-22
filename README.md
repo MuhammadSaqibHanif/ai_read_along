@@ -4,8 +4,8 @@
 
 Speak streamed AI answers with word highlight and a voice per language part.
 
-> **Status: v0.3.0 preview.** Speak, word highlight, a voice per language, and
-> pause and resume work on Android and iOS. A queue for streamed answers is next.
+> **Status: v0.4.0 preview.** Speak, word highlight, a voice per language,
+> pause and resume, and streamed answers work on Android and iOS.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/readme_demo.png" width="320" alt="ai_read_along demo: a Markdown answer, the clean text and a highlighted Arabic word">
@@ -30,7 +30,8 @@ A text-to-speech voice would read symbols like "star star" and use one voice for
 | `ScriptDetector` | Finds the writing system of a character |
 | `Segmenter` | Combines the steps above into a list of `SpeechPart` |
 | `Segmenter.segmentAsync` | The same, in a background isolate (for long text) |
-| `AiReadAlong` | `speak`, `stop`, `speakParts`, `wordRanges`, `partRanges`, `done` |
+| `AiReadAlong` | `speak`, `stop`, `speakParts`, `speakStream`, `pause`, `resume`, `wordRanges`, `partRanges`, `parts`, `partsChanged`, `done` |
+| `SentenceBuffer` | Collects text pieces and returns each complete sentence |
 | `VoiceMap` | Chooses the voice language for each writing system |
 | `SpeechPart` | `Words` (text and script) or `Pause` (duration) |
 
@@ -109,11 +110,43 @@ await readAlong.stop();    // stops for good, the highlight is cleared
 - `pause()` does nothing when nothing is speaking.
 - `stop()` after `pause()` cannot be resumed.
 
+## Streamed answers
+
+An AI sends its answer in small pieces. `speakStream` speaks each sentence as
+soon as it is complete, while the next pieces are still arriving.
+
+```dart
+final readAlong = AiReadAlong();
+
+// A new sentence is complete: read `parts` again to draw it.
+readAlong.partsChanged.listen((_) {
+  setState(() => parts = readAlong.parts);
+});
+
+// partRanges tells you which part and which word is spoken now.
+readAlong.partRanges.listen((r) {
+  setState(() {
+    activePart = r.part;
+    start = r.start;
+    end = r.end;
+  });
+});
+
+// chunks is a Stream<String>, for example the text of an AI answer.
+await readAlong.speakStream(chunks);
+```
+
+- The text is cleaned and cut into parts for you, one sentence at a time.
+- `speakStream` completes when the stream has ended and everything is spoken.
+- `pause()` keeps collecting new text, and `resume()` continues.
+- `stop()` ends the stream at once, even when no new text arrives.
+- Use `SentenceBuffer` alone if you only need complete sentences.
+
 ## Install
 
 ```yaml
 dependencies:
-  ai_read_along: ^0.3.0
+  ai_read_along: ^0.4.0
 ```
 
 ## Example
@@ -162,7 +195,7 @@ final parts = await segmenter.segmentAsync(longText);
 - [x] iOS voice (Swift `AVSpeechSynthesizer`) with word events
 - [x] Voice per language part (`speakParts` and `VoiceMap`)
 - [x] Pause and resume
-- [ ] Queue for streamed answers (add text while the voice is speaking)
+- [x] Streamed answers (`speakStream`)
 - [ ] Example app with Clean Architecture and BLoC
 
 ## License
