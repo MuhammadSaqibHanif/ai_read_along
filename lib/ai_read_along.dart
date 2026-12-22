@@ -11,12 +11,12 @@ import 'src/text/text_splitter.dart';
 
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
+export 'src/text/sentence_buffer.dart';
 export 'src/model/voice_map.dart';
 export 'src/model/speech_part.dart';
 export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
-export 'src/text/sentence_buffer.dart';
 
 // Records: a small bundle of values, here (start, end).
 typedef WordRange = ({int start, int end});
@@ -38,6 +38,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   final _done = StreamController<void>.broadcast();
   // Only for us: wakes the play loop. The app does not see it.
   final _finished = StreamController<void>.broadcast();
+  final _partsChanged = StreamController<void>.broadcast();
 
   // What we are playing now.
   List<SpeechPart> _parts = <SpeechPart>[];
@@ -61,6 +62,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   int _session = 0;
   bool _streaming = false; // more text may still come
   Completer<void>? _wake; // the play loop waits here for the next sentence
+  Future<void> Function()? _cancelStream; // ends the open stream
 
   // Pause remembers where to continue.
   bool _paused = false;
@@ -75,12 +77,21 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
   bool get isPaused => _paused;
 
+  // A copy of the parts we are reading now. With speakStream it grows
+  // while the answer arrives. The part numbers of partRanges point into it.
+  List<SpeechPart> get parts => List.unmodifiable(_parts);
+
+  // Fires when parts were added (a new sentence of a stream is complete)
+  // or the list was cleared. Read `parts` again when you get it.
+  Stream<void> get partsChanged => _partsChanged.stream;
+
   Future<void> speak(String text, {String languageTag = 'en-US'}) {
     return _host.speak(SpeakRequest(text: text, languageTag: languageTag));
   }
 
   Future<void> stop() async {
     _session++; // an open stream stops reading
+    _stopReadingStream();
     _stopped = true;
     _paused = false; // a stopped answer cannot be resumed
     _streaming = false;
@@ -116,6 +127,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     VoiceMap voiceMap = const VoiceMap(),
   }) {
     _session++;
+    _stopReadingStream();
     _parts = List.of(parts); // our own list, so we can change it
     _voiceMap = voiceMap;
     _streaming = false;
@@ -133,29 +145,55 @@ class AiReadAlong implements ReadAlongFlutterApi {
     VoiceMap voiceMap = const VoiceMap(),
   }) async {
     final mySession = ++_session;
+    _stopReadingStream(); // an older stream must stop reading
     _parts = <SpeechPart>[];
+    _partsChanged.add(null);
     _voiceMap = voiceMap;
     _streaming = true;
     final playing = _play(fromPart: 0, fromOffset: 0);
     _notify();
 
     final buffer = SentenceBuffer();
+    final ended = Completer<void>();
+    // We listen ourselves (not "await for"), so stop() can end the stream
+    // at once, even when no new text arrives.
+    final sub = chunks.listen(
+      (chunk) {
+        if (_session == mySession) buffer.add(chunk).forEach(_addSentence);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!ended.isCompleted) ended.completeError(error, stack);
+      },
+      onDone: () {
+        if (!ended.isCompleted) ended.complete();
+      },
+      cancelOnError: true,
+    );
+    _cancelStream = () {
+      if (!ended.isCompleted) ended.complete();
+      return sub.cancel();
+    };
     try {
-      await for (final chunk in chunks) {
-        if (_session != mySession) break; // stop() or a new speak came
-        buffer.add(chunk).forEach(_addSentence);
-      }
+      await ended.future;
       if (_session == mySession) {
         final rest = buffer.flush();
         if (rest.isNotEmpty) _addSentence(rest);
       }
     } finally {
+      await sub.cancel();
       if (_session == mySession) {
         _streaming = false;
         _notify(); // the loop can end when it has spoken everything
       }
     }
     await playing;
+  }
+
+  // Ends a stream that is still open (used by stop and by a new speak).
+  void _stopReadingStream() {
+    final cancel = _cancelStream;
+    _cancelStream = null;
+    if (cancel != null) unawaited(cancel());
   }
 
   // Cleans one sentence, cuts it into parts and adds it to the queue.
@@ -166,6 +204,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (parts.isEmpty) return;
     if (_parts.isNotEmpty) _parts.add(const Pause(TextSplitter.sentencePause));
     _parts.addAll(parts);
+    _partsChanged.add(null);
     _notify();
   }
 

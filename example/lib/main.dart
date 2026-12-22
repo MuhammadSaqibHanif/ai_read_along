@@ -23,7 +23,7 @@ class _DemoPageState extends State<DemoPage> {
         'In Arabic we say: مرحبا بالعالم',
   );
 
-  // The parts we are reading (Words and Pause), from the Segmenter.
+  // The parts we are reading (Words and Pause).
   List<SpeechPart> _parts = const [];
   int _activePart = -1; // which part is speaking now (-1 = none)
   int _start = -1; // the word inside that part (-1 = none)
@@ -34,13 +34,23 @@ class _DemoPageState extends State<DemoPage> {
   void initState() {
     super.initState();
     // partRanges tells us the part AND the word inside it.
+    // With a stream, new parts arrive while we speak, so we read the
+    // newest list from the package every time.
     _subs.add(
       _readAlong.partRanges.listen((r) {
         setState(() {
+          _parts = _readAlong.parts;
           _activePart = r.part;
           _start = r.start;
           _end = r.end;
         });
+      }),
+    );
+    // With a stream, a new sentence is added as soon as it is complete,
+    // before the voice reaches it. Show it right away.
+    _subs.add(
+      _readAlong.partsChanged.listen((_) {
+        setState(() => _parts = _readAlong.parts);
       }),
     );
     // When a part finishes, remove the highlight.
@@ -64,19 +74,39 @@ class _DemoPageState extends State<DemoPage> {
     super.dispose();
   }
 
+  void _clearScreen() {
+    setState(() {
+      _parts = const [];
+      _activePart = -1;
+      _start = -1;
+      _end = -1;
+    });
+  }
+
   Future<void> _speak() async {
     // Brain: clean the Markdown, then cut into parts with a script each.
     final clean = const TextCleaner().clean(_controller.text);
     final parts = await const Segmenter().segmentAsync(clean);
     if (!mounted) return;
-    setState(() {
-      _parts = parts;
-      _activePart = -1;
-      _start = -1;
-      _end = -1;
-    });
+    _clearScreen();
+    setState(() => _parts = parts);
     // Mouth: one part after another, each with the voice of its script.
     await _readAlong.speakParts(parts);
+  }
+
+  // Pretends to be an AI: sends the text word by word, slowly.
+  Stream<String> _fakeAiAnswer(String text) async* {
+    // Split after every space or new line, so each piece is one word.
+    for (final piece in text.split(RegExp(r'(?<=\s)'))) {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      yield piece;
+    }
+  }
+
+  Future<void> _speakStream() async {
+    _clearScreen();
+    // The package speaks each sentence as soon as it is complete.
+    await _readAlong.speakStream(_fakeAiAnswer(_controller.text));
   }
 
   // Draw all Words parts; only the active one gets a yellow word.
@@ -137,6 +167,10 @@ class _DemoPageState extends State<DemoPage> {
               runSpacing: 8,
               children: [
                 FilledButton(onPressed: _speak, child: const Text('Speak')),
+                FilledButton.tonal(
+                  onPressed: _speakStream,
+                  child: const Text('Stream'),
+                ),
                 OutlinedButton(
                   onPressed: _readAlong.pause,
                   child: const Text('Pause'),
