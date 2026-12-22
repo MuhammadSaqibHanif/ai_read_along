@@ -4,6 +4,10 @@ import 'ai_read_along_platform_interface.dart';
 import 'src/messages.g.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
+import 'src/text/segmenter.dart';
+import 'src/text/sentence_buffer.dart';
+import 'src/text/text_cleaner.dart';
+import 'src/text/text_splitter.dart';
 
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
@@ -36,7 +40,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   final _finished = StreamController<void>.broadcast();
 
   // What we are playing now.
-  List<SpeechPart> _parts = const [];
+  List<SpeechPart> _parts = <SpeechPart>[];
   VoiceMap _voiceMap = const VoiceMap();
   bool _stopped = false;
   int _currentPart = 0;
@@ -50,6 +54,13 @@ class AiReadAlong implements ReadAlongFlutterApi {
   // that wakes up late knows it must stop and must not touch the state.
   int _runId = 0;
   bool _playing = false;
+
+  // Streaming: new sentences are added to _parts while we speak.
+  // _session changes on every new speak and on stop, so an old stream
+  // knows that it must stop reading.
+  int _session = 0;
+  bool _streaming = false; // more text may still come
+  Completer<void>? _wake; // the play loop waits here for the next sentence
 
   // Pause remembers where to continue.
   bool _paused = false;
@@ -69,12 +80,15 @@ class AiReadAlong implements ReadAlongFlutterApi {
   }
 
   Future<void> stop() async {
+    _session++; // an open stream stops reading
     _stopped = true;
     _paused = false; // a stopped answer cannot be resumed
+    _streaming = false;
     await _host.stop();
     // A stopped voice may not send done, so we send it ourselves.
     _done.add(null);
     _finished.add(null);
+    _notify();
   }
 
   @override
@@ -101,9 +115,70 @@ class AiReadAlong implements ReadAlongFlutterApi {
     List<SpeechPart> parts, {
     VoiceMap voiceMap = const VoiceMap(),
   }) {
-    _parts = parts;
+    _session++;
+    _parts = List.of(parts); // our own list, so we can change it
     _voiceMap = voiceMap;
-    return _play(fromPart: 0, fromOffset: 0);
+    _streaming = false;
+    final playing = _play(fromPart: 0, fromOffset: 0);
+    _notify(); // wake an old loop, it will see that it is old and end
+    return playing;
+  }
+
+  // Speaks text that arrives piece by piece (for example from an AI).
+  // It waits for a complete sentence, then speaks it while the next
+  // sentences are still arriving. Completes when the stream has ended
+  // (or after stop). If you pause, it keeps collecting text for resume().
+  Future<void> speakStream(
+    Stream<String> chunks, {
+    VoiceMap voiceMap = const VoiceMap(),
+  }) async {
+    final mySession = ++_session;
+    _parts = <SpeechPart>[];
+    _voiceMap = voiceMap;
+    _streaming = true;
+    final playing = _play(fromPart: 0, fromOffset: 0);
+    _notify();
+
+    final buffer = SentenceBuffer();
+    try {
+      await for (final chunk in chunks) {
+        if (_session != mySession) break; // stop() or a new speak came
+        buffer.add(chunk).forEach(_addSentence);
+      }
+      if (_session == mySession) {
+        final rest = buffer.flush();
+        if (rest.isNotEmpty) _addSentence(rest);
+      }
+    } finally {
+      if (_session == mySession) {
+        _streaming = false;
+        _notify(); // the loop can end when it has spoken everything
+      }
+    }
+    await playing;
+  }
+
+  // Cleans one sentence, cuts it into parts and adds it to the queue.
+  void _addSentence(String sentence) {
+    final parts = const Segmenter().segment(
+      const TextCleaner().clean(sentence),
+    );
+    if (parts.isEmpty) return;
+    if (_parts.isNotEmpty) _parts.add(const Pause(TextSplitter.sentencePause));
+    _parts.addAll(parts);
+    _notify();
+  }
+
+  void _notify() {
+    final wake = _wake;
+    _wake = null;
+    if (wake != null && !wake.isCompleted) wake.complete();
+  }
+
+  Future<void> _waitForMore() {
+    final wake = Completer<void>();
+    _wake = wake;
+    return wake.future;
   }
 
   // Stops the voice now and remembers the word. Use resume() to continue.
@@ -123,6 +198,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     await _host.stop();
     // Wake the loop, but do NOT send done: the highlight stays on the word.
     _finished.add(null);
+    _notify();
   }
 
   // Continues after pause() from the word that was speaking.
@@ -137,9 +213,20 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _paused = false;
     _playing = true;
     try {
-      for (var i = fromPart; i < _parts.length; i++) {
+      var i = fromPart;
+      while (true) {
         // stopped, or a newer play started: this loop must end.
         if (_stopped || myRun != _runId) return;
+
+        if (i >= _parts.length) {
+          if (!_streaming) return; // nothing more will come
+          // Wait for the next sentence. A pause here continues at part i.
+          _currentPart = i - 1;
+          _pausedInWords = false;
+          await _waitForMore();
+          continue;
+        }
+
         _currentPart = i;
         switch (_parts[i]) {
           case Words(:final text, :final script):
@@ -159,6 +246,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
             _pausedInWords = false;
             await Future<void>.delayed(duration);
         }
+        i++;
       }
     } finally {
       // Only the newest loop cleans up.
