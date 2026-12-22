@@ -12,6 +12,7 @@ export 'src/model/speech_part.dart';
 export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
+export 'src/text/sentence_buffer.dart';
 
 // Records: a small bundle of values, here (start, end).
 typedef WordRange = ({int start, int end});
