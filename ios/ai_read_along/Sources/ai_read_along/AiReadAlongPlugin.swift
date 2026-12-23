@@ -42,9 +42,36 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
     let utterance = TaggedUtterance(string: request.text)
     utterance.id = request.utteranceId
     utterance.voice = voice
+    utterance.rate = rate(for: request.speed)
     synthesizer.stopSpeaking(at: .immediate)
     synthesizer.speak(utterance)
     completion(.success(()))
+  }
+
+  // Dart sends 1.0 for the normal speed. iOS has its own numbers from 0 to 1,
+  // and Apple does not say how fast they are. So we measured them with
+  // example/integration_test/speed_test.dart (iOS 27 simulator, en-US voice).
+  // Other voices can be a little different.
+  private static let rates: [(speed: Double, rate: Double)] = [
+    (0.59, 0.05),  // almost the slowest that iOS can do
+    (0.76, 0.25),
+    (0.91, 0.375),
+    (1.00, 0.5),
+    (1.72, 0.625),
+    (2.48, 0.75),
+  ]
+
+  // Finds the two nearest speeds in the list and takes the place between them.
+  private func rate(for speed: Double) -> Float {
+    let rates = AiReadAlongPlugin.rates
+    guard let next = rates.firstIndex(where: { $0.speed >= speed }) else {
+      return Float(rates[rates.count - 1].rate)
+    }
+    if next == 0 { return Float(rates[0].rate) }
+    let low = rates[next - 1]
+    let high = rates[next]
+    let part = (speed - low.speed) / (high.speed - low.speed)
+    return Float(low.rate + part * (high.rate - low.rate))
   }
 
   // Dart asks: is there a voice for this language?

@@ -39,6 +39,8 @@ class _DemoPageState extends State<DemoPage> {
     super.dispose();
   }
 
+  double _speed = 1; // where the slider is
+
   // Off = the Arabic text is shown, but the voice does not read it.
   bool _readArabic = true;
   VoiceMap get _voiceMap => VoiceMap(skip: {if (!_readArabic) Script.arabic});
@@ -131,27 +133,49 @@ class _DemoPageState extends State<DemoPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(8),
-          // Wrap puts the buttons on a second line if the phone is narrow.
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton(onPressed: _speak, child: const Text('Speak')),
-              FilledButton.tonal(
-                onPressed: _speakStream,
-                child: const Text('Stream'),
+              Row(
+                children: [
+                  const SizedBox(width: 8),
+                  Text('Speed ${_speed}x'),
+                  Expanded(
+                    child: Slider(
+                      value: _speed,
+                      min: AiReadAlong.minSpeed,
+                      max: AiReadAlong.maxSpeed,
+                      divisions: 6, // steps of 0.25
+                      onChanged: (value) => setState(() => _speed = value),
+                      // Only at the end, or the voice starts again all the time.
+                      onChangeEnd: (value) => _readAlong.speed = value,
+                    ),
+                  ),
+                ],
               ),
-              OutlinedButton(
-                onPressed: _readAlong.pause,
-                child: const Text('Pause'),
-              ),
-              OutlinedButton(
-                onPressed: () => _showError(_readAlong.resume()),
-                child: const Text('Resume'),
-              ),
-              OutlinedButton(
-                onPressed: _readAlong.stop,
-                child: const Text('Stop'),
+              // Wrap puts the buttons on a second line if the phone is narrow.
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  FilledButton(onPressed: _speak, child: const Text('Speak')),
+                  FilledButton.tonal(
+                    onPressed: _speakStream,
+                    child: const Text('Stream'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _readAlong.pause,
+                    child: const Text('Pause'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _showError(_readAlong.resume()),
+                    child: const Text('Resume'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _readAlong.stop,
+                    child: const Text('Stop'),
+                  ),
+                ],
               ),
             ],
           ),

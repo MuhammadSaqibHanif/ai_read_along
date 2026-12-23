@@ -183,6 +183,7 @@ struct SpeakRequest: Hashable {
   var utteranceId: Int64
   var text: String
   var languageTag: String
+  var speed: Double
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -190,11 +191,13 @@ struct SpeakRequest: Hashable {
     let utteranceId = pigeonVar_list[0] as! Int64
     let text = pigeonVar_list[1] as! String
     let languageTag = pigeonVar_list[2] as! String
+    let speed = pigeonVar_list[3] as! Double
 
     return SpeakRequest(
       utteranceId: utteranceId,
       text: text,
-      languageTag: languageTag
+      languageTag: languageTag,
+      speed: speed
     )
   }
   func toList() -> [Any?] {
@@ -202,13 +205,14 @@ struct SpeakRequest: Hashable {
       utteranceId,
       text,
       languageTag,
+      speed,
     ]
   }
   static func == (lhs: SpeakRequest, rhs: SpeakRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.utteranceId, rhs.utteranceId) && deepEqualsMessages(lhs.text, rhs.text) && deepEqualsMessages(lhs.languageTag, rhs.languageTag)
+    return deepEqualsMessages(lhs.utteranceId, rhs.utteranceId) && deepEqualsMessages(lhs.text, rhs.text) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.speed, rhs.speed)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -216,6 +220,7 @@ struct SpeakRequest: Hashable {
     deepHashMessages(value: utteranceId, hasher: &hasher)
     deepHashMessages(value: text, hasher: &hasher)
     deepHashMessages(value: languageTag, hasher: &hasher)
+    deepHashMessages(value: speed, hasher: &hasher)
   }
 }
 

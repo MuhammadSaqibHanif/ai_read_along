@@ -17,12 +17,14 @@ class SpeakRequest {
     required this.utteranceId,
     required this.text,
     required this.languageTag,
+    required this.speed,
   });
   // A new number for every request. Every event brings it back,
   // so a late event of an old text cannot move the new highlight.
   int utteranceId;
   String text;
   String languageTag; // for example "en-US" or "ar"
+  double speed; // 1.0 = normal
 }
 
 // Dart calls the phone (Kotlin/Swift).

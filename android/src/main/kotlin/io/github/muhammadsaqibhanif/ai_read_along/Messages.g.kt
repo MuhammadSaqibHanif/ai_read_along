@@ -199,7 +199,8 @@ class FlutterError (
 data class SpeakRequest (
   val utteranceId: Long,
   val text: String,
-  val languageTag: String
+  val languageTag: String,
+  val speed: Double
 )
  {
   companion object {
@@ -207,7 +208,8 @@ data class SpeakRequest (
       val utteranceId = pigeonVar_list[0] as Long
       val text = pigeonVar_list[1] as String
       val languageTag = pigeonVar_list[2] as String
-      return SpeakRequest(utteranceId, text, languageTag)
+      val speed = pigeonVar_list[3] as Double
+      return SpeakRequest(utteranceId, text, languageTag, speed)
     }
   }
   fun toList(): List<Any?> {
@@ -215,6 +217,7 @@ data class SpeakRequest (
       utteranceId,
       text,
       languageTag,
+      speed,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -225,7 +228,7 @@ data class SpeakRequest (
       return true
     }
     val other = other as SpeakRequest
-    return MessagesPigeonUtils.deepEquals(this.utteranceId, other.utteranceId) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag)
+    return MessagesPigeonUtils.deepEquals(this.utteranceId, other.utteranceId) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.speed, other.speed)
   }
 
   override fun hashCode(): Int {
@@ -233,6 +236,7 @@ data class SpeakRequest (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.utteranceId)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.languageTag)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.speed)
     return result
   }
 }

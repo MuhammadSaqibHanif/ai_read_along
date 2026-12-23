@@ -101,6 +101,7 @@ class AiReadAlongPlugin : FlutterPlugin, ReadAlongHostApi {
                 callback(Result.success(Unit))
                 return@whenReady
             }
+            engine.setSpeechRate(request.speed.toFloat()) // 1.0 = normal
             val support = engine.setLanguage(Locale.forLanguageTag(request.languageTag))
             val error = when {
                 support == TextToSpeech.LANG_MISSING_DATA -> "voice-not-installed"

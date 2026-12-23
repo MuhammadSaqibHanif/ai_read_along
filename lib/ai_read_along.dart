@@ -153,6 +153,43 @@ class AiReadAlong implements ReadAlongFlutterApi {
   int _resumePart = 0;
   int _resumeOffset = 0;
 
+  /// The slowest [speed].
+  static const double minSpeed = 0.5;
+
+  /// The fastest [speed].
+  static const double maxSpeed = 2;
+
+  /// How fast the voice reads. 1.0 is normal, 1.5 is faster, 0.75 is slower.
+  ///
+  /// You can change it at any time, from [minSpeed] to [maxSpeed]. During
+  /// reading, the voice starts the current word again with the new speed.
+  /// The speed stays the same for the next texts.
+  ///
+  /// The real speed depends on the voice. An iPhone cannot read slower than
+  /// about 0.6.
+  ///
+  /// With a slider, set it in `onChangeEnd`, not in `onChanged`. If not, the
+  /// voice starts again many times while the finger moves.
+  double get speed => _speed;
+  double _speed = 1;
+  set speed(double value) {
+    if (!(value >= minSpeed && value <= maxSpeed)) {
+      throw ArgumentError.value(
+        value,
+        'speed',
+        'must be from $minSpeed to $maxSpeed',
+      );
+    }
+    if (value == _speed) return;
+    _speed = value;
+    if (_speaking == null) return; // the next text uses the new speed
+    _speakAgain = true; // the play loop starts again from the current word
+    _endUtterance();
+  }
+
+  // True if the play loop must speak again from the current word.
+  bool _speakAgain = false;
+
   /// Sends the place of each word when the voice speaks it. Use it with [speak].
   ///
   /// Android sends words from Android 8 (API 26). Older phones only speak.
@@ -206,7 +243,12 @@ class AiReadAlong implements ReadAlongFlutterApi {
     final speaking = _speaking = Completer<void>();
     _host
         .speak(
-      SpeakRequest(utteranceId: id, text: text, languageTag: languageTag),
+      SpeakRequest(
+        utteranceId: id,
+        text: text,
+        languageTag: languageTag,
+        speed: _speed,
+      ),
     )
         .catchError((Object e, StackTrace s) {
       if (speaking.isCompleted) return;
@@ -546,20 +588,26 @@ class AiReadAlong implements ReadAlongFlutterApi {
             _partStarts.add(i);
             final wanted = i == fromPart ? fromOffset : 0;
             // Never start after the end of the text (that would crash).
-            final from = wanted > text.length ? text.length : wanted;
+            var from = wanted > text.length ? text.length : wanted;
             _offset = from;
             _lastStart = from;
             final max = _maxLength ??= await _host.maxInputLength();
             final tag = languageTag ?? _voiceMap.tagFor(script);
-            for (final piece in cutLongText(text.substring(from), max)) {
+            do {
+              _speakAgain = false;
+              for (final piece in cutLongText(text.substring(from), max)) {
+                if (_stopped || myRun != _runId) return;
+                _offset = from + piece.start;
+                _lastStart = _offset;
+                await _speakAndWait(
+                  text.substring(from + piece.start, from + piece.end),
+                  tag,
+                );
+                if (_speakAgain) break; // the speed has changed
+              }
               if (_stopped || myRun != _runId) return;
-              _offset = from + piece.start;
-              _lastStart = _offset;
-              await _speakAndWait(
-                text.substring(from + piece.start, from + piece.end),
-                tag,
-              );
-            }
+              from = _lastStart;
+            } while (_speakAgain);
           case Pause(:final duration):
             // A skipped sentence must not leave two pauses in a row.
             if (!onlySkipped) {
