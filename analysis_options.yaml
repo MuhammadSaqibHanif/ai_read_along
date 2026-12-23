@@ -1,5 +1,9 @@
 include: package:flutter_lints/flutter.yaml
 
+linter:
+  rules:
+    - public_member_api_docs # every public class and method needs a /// comment
+
 analyzer:
   exclude:
     - build/**

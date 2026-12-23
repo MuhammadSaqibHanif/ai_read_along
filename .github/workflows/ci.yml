@@ -30,9 +30,12 @@ jobs:
           cache: true
       # Pigeon and the newest lints need a newer Dart. Only I need them, not the
       # apps that use this package, so we take them out for this test.
+      # The example app also needs a newer Dart. The "android" job below builds
+      # a new app on this old Flutter instead.
       - run: |
           sed -i '/^  pigeon:/d; s/flutter_lints:.*/flutter_lints: any/' pubspec.yaml
-      - run: flutter pub get --no-example
+          rm -rf example
+      - run: flutter pub get
       - run: flutter analyze lib test
       - run: flutter test
 

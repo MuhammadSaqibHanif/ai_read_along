@@ -1,3 +1,34 @@
+## 0.5.0
+
+This version works with Flutter 3.24 and newer. Version 0.4.0 needed Flutter 3.47.
+
+**Breaking changes**
+
+* `speak()` now completes when reading ends, not when it starts. If you do not want to wait, remove the `await`.
+* `done` fires once, when all parts are read. Before, it fired after every part.
+* If the phone cannot speak, `speak`, `speakParts`, `speakStream` and `resume` throw a `SpeechException`. Before, nothing happened.
+* `getPlatformVersion()` is removed. It never worked.
+
+**New**
+
+* `isLanguageAvailable('ur-PK')`: ask the phone if it has a voice.
+* `SpeechException` and `SpeechError`: know why the phone cannot speak, for example `voiceNotInstalled`.
+* `dispose()`: call it when your screen closes.
+* `Words` has an optional `languageTag`, so one text can hold Urdu and Arabic.
+* API docs for every public class and method.
+
+**Fixed**
+
+* Android: the first `speak()` after the app starts is no longer lost.
+* Android: the package now declares that it uses the speech service, which Android 11 and newer needs.
+* Android: text over 4,000 characters is cut at a space, so it is not refused.
+* `pause()` and `resume()` now work after `speak()`.
+* A late event from an old text can no longer move the new highlight.
+* If a second `AiReadAlong` starts to read, the first one stops and sends `done`.
+* `stop()` ends at once, also when the AI stream hangs.
+* Sentences are cut correctly for `3.14`, `Dr. Ali`, lists, Urdu, Hindi and Chinese.
+* The signs ﷺ, ﷻ and ﷽ no longer change the voice in the middle of a sentence.
+
 ## 0.4.0
 
 * `speakStream(Stream<String>)`: speaks text that arrives in pieces. Each sentence is spoken as soon as it is complete.

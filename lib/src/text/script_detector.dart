@@ -1,7 +1,8 @@
 import 'script.dart';
 
-// Finds the writing system of a character or of a whole text.
+/// Finds the writing system of a character or of a whole text.
 class ScriptDetector {
+  /// Creates a detector.
   const ScriptDetector();
 
   // A range is (first, last) code point. A record of 2 numbers.
@@ -24,7 +25,7 @@ class ScriptDetector {
   // They are "other", so an English sentence keeps its English voice.
   static const _signs = {0xFDFA, 0xFDFB, 0xFDFD};
 
-  // The script of ONE character (a rune).
+  /// The script of one character. [rune] is its Unicode number.
   Script ofRune(int rune) {
     if (_signs.contains(rune)) return Script.other;
     if (_inRanges(rune, _arabic)) return Script.arabic;
@@ -32,7 +33,7 @@ class ScriptDetector {
     return Script.other; // space, digit, dot, emoji...
   }
 
-  // Cuts a text into pieces. Each piece has ONE script.
+  /// Cuts [text] into pieces. Each piece has one script.
   List<(Script, String)> runs(String text) {
     final result = <(Script, String)>[];
     Script? current; // script of the piece we are building

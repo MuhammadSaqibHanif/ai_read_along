@@ -4,14 +4,18 @@ import '../model/speech_part.dart';
 import 'script_detector.dart';
 import 'text_splitter.dart';
 
-// Step 1: cut into sentences (TextSplitter).
-// Step 2: cut each sentence by writing system (ScriptDetector).
+/// Cuts clean text into parts that are ready to speak.
+///
+/// First it cuts the text into sentences, then it cuts each sentence by
+/// writing system, so every part can get its own voice.
 class Segmenter {
+  /// Creates a segmenter.
   const Segmenter();
 
   static const _splitter = TextSplitter();
   static const _detector = ScriptDetector();
 
+  /// Cuts [text] into [Words] and [Pause] parts.
   List<SpeechPart> segment(String text) {
     return [
       for (final part in _splitter.split(text))
@@ -27,8 +31,8 @@ class Segmenter {
     ];
   }
 
-  // Same working like segment(), but runs in a separate thread, good for heavy tasks.
-  // Not supported on Flutter Web.
+  /// Like [segment], but runs in another isolate, so a long text does not
+  /// make the screen slow. Not supported on Flutter Web.
   Future<List<SpeechPart>> segmentAsync(String text) {
     return Isolate.run(() => segment(text));
   }

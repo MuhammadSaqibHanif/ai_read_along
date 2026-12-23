@@ -1,17 +1,10 @@
-# ai_read_along_example
+# ai_read_along example
 
-Demonstrates how to use the ai_read_along plugin.
+One screen that reads a Markdown answer aloud and highlights each word.
 
-## Getting Started
+- **Speak** reads the text in the box.
+- **Stream** sends the same text word by word, like an AI answer.
+- **Pause**, **Resume** and **Stop** control the voice.
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Run it with `flutter run` on an Android phone, an iPhone or a simulator.
+The code is in `lib/main.dart`.

@@ -1,12 +1,15 @@
 import '../model/speech_part.dart';
 import 'sentence_cutter.dart';
 
-// Cuts clean text into a list of Words and Pause parts.
+/// Cuts clean text into sentences, with a pause between them.
 class TextSplitter {
+  /// Creates a splitter.
   const TextSplitter();
 
-  // Pause after each sentence / after each paragraph.
+  /// The silence between two sentences.
   static const sentencePause = Duration(milliseconds: 300);
+
+  /// The silence between two paragraphs.
   static const paragraphPause = Duration(milliseconds: 700);
 
   static const _cutter = SentenceCutter();
@@ -14,6 +17,7 @@ class TextSplitter {
   // Only signs and spaces, like "---" or "...": there is nothing to say.
   static final _onlySigns = RegExp(r'^[\s\p{P}]*$', unicode: true);
 
+  /// Cuts [text] into [Words] and [Pause] parts.
   List<SpeechPart> split(String text) {
     // 1. Cut the text into paragraphs (a blank line between them).
     // 2. Cut each paragraph into sentences.

@@ -1,8 +1,10 @@
 /// Removes Markdown symbols, so the voice reads only words
 /// (not "star star" or "hash").
 class TextCleaner {
+  /// Creates a cleaner.
   const TextCleaner();
 
+  /// Returns [input] without Markdown symbols.
   String clean(String input) {
     var text = input;
     // 1. Code fences ``` : remove the fence, keep the code.

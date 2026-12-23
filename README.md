@@ -1,202 +1,155 @@
 # ai_read_along
 
+[![pub package](https://img.shields.io/pub/v/ai_read_along.svg)](https://pub.dev/packages/ai_read_along)
 [![CI](https://github.com/MuhammadSaqibHanif/ai_read_along/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadSaqibHanif/ai_read_along/actions/workflows/ci.yml)
 
-Speak streamed AI answers with word highlight and a voice per language part.
-
-> **Status: v0.4.0 preview.** Speak, word highlight, a voice per language,
-> pause and resume, and streamed answers work on Android and iOS.
+Text to speech that highlights every word while it speaks. It reads normal text,
+and it can read an AI answer aloud while the answer is still arriving.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/readme_demo.png" width="320" alt="ai_read_along demo: a Markdown answer, the clean text and a highlighted Arabic word">
 </p>
 
-## Why this package
+- **Word highlight:** you get the start and end of every spoken word.
+- **Streamed AI answers:** each sentence is spoken as soon as it is complete.
+- **Clean speech:** Markdown symbols are removed, so nobody hears "star star".
+- **A voice per language:** English and Arabic in one text get their own voices.
+- **Pause and resume** from the same word.
+- **Clear errors** when the phone has no voice for a language.
 
-AI answers arrive as Markdown, often mixed with other languages (for example English and Arabic).
-A text-to-speech voice would read symbols like "star star" and use one voice for everything.
-`ai_read_along` prepares the text first, so the voice can read it well:
+It uses the voices of the phone (`TextToSpeech` on Android, `AVSpeechSynthesizer`
+on iOS). There is no server and no API key.
 
-1. **Clean** the Markdown symbols.
-2. **Split** the text into sentences and pauses.
-3. **Tag** each piece with its writing system (Latin, Arabic, ...), so each piece can get its own voice.
+## Install
 
-## What works now
+```sh
+flutter pub add ai_read_along
+```
 
-| Class | What it does |
+| | You need |
 |---|---|
-| `TextCleaner` | Removes Markdown symbols (headers, bullets, bold, links, code fences) |
-| `TextSplitter` | Splits text into words and pauses |
-| `ScriptDetector` | Finds the writing system of a character |
-| `Segmenter` | Combines the steps above into a list of `SpeechPart` |
-| `Segmenter.segmentAsync` | The same, in a background isolate (for long text) |
-| `AiReadAlong` | `speak`, `stop`, `speakParts`, `speakStream`, `pause`, `resume`, `wordRanges`, `partRanges`, `parts`, `partsChanged`, `done` |
-| `SentenceBuffer` | Collects text pieces and returns each complete sentence |
-| `VoiceMap` | Chooses the voice language for each writing system |
-| `SpeechPart` | `Words` (text and script) or `Pause` (duration) |
+| Flutter | 3.24 or newer |
+| Android | Android 5 (API 21) or newer. Word highlight needs Android 8 (API 26) |
+| iOS | iOS 12 or newer. Swift Package Manager needs Flutter 3.41 and iOS 13 |
+
+Web and desktop are not supported yet.
 
 ## Speak and highlight
 
 ```dart
 final readAlong = AiReadAlong();
 
-// Create AiReadAlong after the app has started (for example in initState),
-// not as a top-level variable before runApp.
-
 readAlong.wordRanges.listen((range) {
-  // range.start and range.end are positions in the text you passed to speak().
+  // The word is text.substring(range.start, range.end).
   setState(() => highlight = range);
 });
-
-await readAlong.speak(
-  const TextCleaner().clean('Hello **world**!'),
-  languageTag: 'en-US',
-);
-
-await readAlong.stop();
-```
-
-- Android uses `TextToSpeech`, iOS uses `AVSpeechSynthesizer`.
-- `wordRanges` sends `(start, end)` for each spoken word. `done` fires when speech ends.
-- The same Dart code works on both phones (the bridge is generated with Pigeon).
-- Not supported on Flutter Web.
-
-## A voice per language
-
-An AI answer often mixes languages. `speakParts` reads each part with the
-voice of its writing system (for example English, then Arabic).
-
-```dart
-final readAlong = AiReadAlong();
-
-final clean = const TextCleaner().clean(answer);
-final parts = await const Segmenter().segmentAsync(clean);
-
-// partRanges tells you which part and which word is spoken now.
-readAlong.partRanges.listen((r) {
-  setState(() {
-    activePart = r.part;
-    start = r.start;
-    end = r.end;
-  });
+readAlong.done.listen((_) {
+  setState(() => highlight = null);
 });
 
-await readAlong.speakParts(parts);
+await readAlong.speak(text, languageTag: 'en-US');
 ```
 
-Change the voice languages with `VoiceMap`:
+`speak` completes when reading ends. Call `readAlong.dispose()` in the `dispose`
+of your screen.
+
+The [example app](https://github.com/MuhammadSaqibHanif/ai_read_along/blob/main/example/lib/main.dart)
+shows how to draw the highlighted text.
+
+## Read an AI answer while it arrives
 
 ```dart
-await readAlong.speakParts(
-  parts,
-  voiceMap: const VoiceMap(latin: 'en-GB', arabic: 'ar-EG'),
-);
-```
-
-The phone must have a voice for the language. Install it in the phone's
-text-to-speech settings.
-
-## Pause and resume
-
-```dart
-await readAlong.speakParts(parts);
-
-await readAlong.pause();   // the voice stops, the highlight stays on the word
-await readAlong.resume();  // continues from the start of that word
-await readAlong.stop();    // stops for good, the highlight is cleared
-```
-
-- `isPaused` tells you which button to show.
-- `pause()` does nothing when nothing is speaking.
-- `stop()` after `pause()` cannot be resumed.
-
-## Streamed answers
-
-An AI sends its answer in small pieces. `speakStream` speaks each sentence as
-soon as it is complete, while the next pieces are still arriving.
-
-```dart
-final readAlong = AiReadAlong();
-
-// A new sentence is complete: read `parts` again to draw it.
+// A new sentence is complete: draw the parts again.
 readAlong.partsChanged.listen((_) {
   setState(() => parts = readAlong.parts);
 });
 
-// partRanges tells you which part and which word is spoken now.
+// The part and the word that are spoken now.
 readAlong.partRanges.listen((r) {
-  setState(() {
-    activePart = r.part;
-    start = r.start;
-    end = r.end;
-  });
+  setState(() => active = r); // r.part, r.start, r.end
 });
 
 // chunks is a Stream<String>, for example the text of an AI answer.
 await readAlong.speakStream(chunks);
 ```
 
-- The text is cleaned and cut into parts for you, one sentence at a time.
-- `speakStream` completes when the stream has ended and everything is spoken.
-- `pause()` keeps collecting new text, and `resume()` continues.
-- `stop()` ends the stream at once, even when no new text arrives.
-- Use `SentenceBuffer` alone if you only need complete sentences.
+The Markdown is cleaned for you. `pause()` keeps collecting new text, and
+`stop()` ends the stream at once.
 
-## Install
+## Mixed languages
 
-```yaml
-dependencies:
-  ai_read_along: ^0.4.0
-```
-
-## Example
+`Segmenter` cuts a text into sentences and finds the writing system of each part.
+`speakParts` then reads each part with its own voice.
 
 ```dart
-import 'package:ai_read_along/ai_read_along.dart';
+final clean = const TextCleaner().clean(answer);
+final parts = await const Segmenter().segmentAsync(clean);
 
-void main() {
-  const cleaner = TextCleaner();
-  const segmenter = Segmenter();
+await readAlong.speakParts(
+  parts,
+  voiceMap: const VoiceMap(latin: 'en-GB', arabic: 'ar-EG'),
+);
+```
 
-  final clean = cleaner.clean('Say **hello** مرحبا now.');
-  final parts = segmenter.segment(clean);
+Urdu and Arabic use the same letters. If your text is Urdu, use
+`VoiceMap(arabic: 'ur-PK')`. If one page has both, give the part its own language:
+`Words(text, Script.arabic, 'ur-PK')`.
 
-  for (final part in parts) {
-    switch (part) {
-      case Words(:final text, :final script):
-        print('${script.name}: $text');
-      case Pause(:final duration):
-        print('pause ${duration.inMilliseconds} ms');
-    }
+## Pause, resume and stop
+
+```dart
+await readAlong.pause();  // the highlight stays on the word
+readAlong.resume();       // continues from the start of that word
+await readAlong.stop();   // ends the reading
+```
+
+## When a voice is missing
+
+Not every phone has every voice. For example, iPhones usually have no Urdu
+voice. Ask first, or catch the error:
+
+```dart
+if (!await readAlong.isLanguageAvailable('ur-PK')) {
+  // Hide the button, or tell the user.
+}
+
+try {
+  await readAlong.speak(text, languageTag: 'ur-PK');
+} on SpeechException catch (e) {
+  switch (e.error) {
+    case SpeechError.voiceNotInstalled:
+      // Android: ask the user to download the voice in the phone settings.
+    case SpeechError.languageNotSupported:
+      // The phone has no voice for this language.
+    default:
+      // e.message has the details.
   }
 }
 ```
 
-Output:
+## Only the text tools
 
-```
-latin: Say hello
-arabic: مرحبا
-latin: now.
-```
+You can use these without the voice, for example with another speech package:
 
-For long text, use the async version so the screen stays smooth:
+| Class | What it does |
+|---|---|
+| `TextCleaner` | Removes Markdown symbols |
+| `Segmenter` | Cuts text into `Words` and `Pause` parts, by sentence and writing system |
+| `SentenceBuffer` | Collects streamed text and gives back complete sentences |
+| `ScriptDetector` | Finds the writing system of a character |
 
-```dart
-final parts = await segmenter.segmentAsync(longText);
-```
-
-`segmentAsync` uses `Isolate.run`, so it is not supported on Flutter Web.
+Sentences are cut correctly for numbers (`3.14`), titles (`Dr. Ali`), lists, Urdu,
+Hindi, Chinese and more.
 
 ## Roadmap
 
-- [x] Markdown cleaner, text splitter, script-aware segmenter
-- [x] Android voice (Kotlin `TextToSpeech`) with word events
-- [x] iOS voice (Swift `AVSpeechSynthesizer`) with word events
-- [x] Voice per language part (`speakParts` and `VoiceMap`)
-- [x] Pause and resume
-- [x] Streamed answers (`speakStream`)
-- [ ] Example app with Clean Architecture and BLoC
+- [x] Word highlight, pause and resume, streamed answers, clear errors
+- [ ] A ready widget: highlight, auto-scroll and tap a word to start
+- [ ] Speed control
+- [ ] Help the user to download a missing voice
+
+Do you need something else? Please open an
+[issue](https://github.com/MuhammadSaqibHanif/ai_read_along/issues).
 
 ## License
 

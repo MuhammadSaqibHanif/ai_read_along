@@ -1,8 +1,14 @@
+/// Speaks text and streamed AI answers, and reports every spoken word,
+/// so your app can highlight it.
+///
+/// Start with [AiReadAlong].
+library;
+
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import 'ai_read_along_platform_interface.dart';
 import 'src/messages.g.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
@@ -24,14 +30,34 @@ export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
 
-// Records: a small bundle of values, here (start, end).
+/// The place of one spoken word: `text.substring(range.start, range.end)`.
 typedef WordRange = ({int start, int end});
 
-// Same, plus the index of the part that is speaking now.
+/// The place of one spoken word inside one part.
+///
+/// `part` is the index in [AiReadAlong.parts]. `start` and `end` are
+/// positions in the text of that part.
 typedef PartRange = ({int part, int start, int end});
 
+/// Reads text aloud with the voice of the phone and reports every word.
+///
+/// ```dart
+/// final readAlong = AiReadAlong();
+/// readAlong.wordRanges.listen((r) => print('${r.start} to ${r.end}'));
+/// await readAlong.speak('Hello world', languageTag: 'en-US');
+/// ```
+///
+/// * [speak] reads one text with one voice.
+/// * [speakParts] reads a list of parts, each with its own voice.
+/// * [speakStream] reads an AI answer while it is still arriving.
+///
+/// The phone has only one voice. If a second [AiReadAlong] starts to read,
+/// the first one stops. Call [dispose] when your screen closes.
 class AiReadAlong implements ReadAlongFlutterApi {
-  // [host] is only for tests. Normal apps use the default one.
+  /// Creates a reader. Create it after the app has started, for example in
+  /// `initState`.
+  ///
+  /// [host] is only for tests. Normal apps do not need it.
   AiReadAlong({ReadAlongHostApi? host}) : _host = host ?? ReadAlongHostApi();
 
   // The phone has one voice, so one object at a time gets its events.
@@ -51,7 +77,10 @@ class AiReadAlong implements ReadAlongFlutterApi {
     ReadAlongFlutterApi.setUp(this);
   }
 
-  // Call this when the screen closes.
+  /// Stops the voice and closes all streams.
+  ///
+  /// Call this in the `dispose` of your screen. After this, you cannot use the
+  /// object again.
   Future<void> dispose() async {
     if (_disposed) return;
     final stopped = stop();
@@ -69,7 +98,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
     ]);
   }
 
-  // Ask the phone if it has a voice for this language, for example "ur-PK".
+  /// Asks the phone if it has a voice for [languageTag], for example `ur-PK`.
+  ///
+  /// Throws a [SpeechException] if the phone has no speech engine.
   Future<bool> isLanguageAvailable(String languageTag) async {
     try {
       return await _host.isLanguageAvailable(languageTag);
@@ -118,21 +149,30 @@ class AiReadAlong implements ReadAlongFlutterApi {
   int _resumePart = 0;
   int _resumeOffset = 0;
 
-  // The app listens to these to highlight the word.
+  /// Sends the place of each word when the voice speaks it. Use it with [speak].
+  ///
+  /// Android sends words from Android 8 (API 26). Older phones only speak.
   Stream<WordRange> get wordRanges => _words.stream;
+
+  /// Like [wordRanges], but also tells you which part is speaking.
+  /// Use it with [speakParts] and [speakStream].
   Stream<PartRange> get partRanges => _partRanges.stream;
-  // Fires ONCE when reading ends: after the last part, after stop, or after
-  // an error. It does not fire after pause.
+
+  /// Fires once when reading ends: after the last word, after [stop], or after
+  /// an error. It does not fire after [pause].
   Stream<void> get done => _done.stream;
 
+  /// True after [pause], until [resume], [stop] or a new text.
   bool get isPaused => _paused;
 
-  // A copy of the parts we are reading now. With speakStream it grows
-  // while the answer arrives. The part numbers of partRanges point into it.
+  /// The parts we are reading now. This list cannot be changed.
+  ///
+  /// With [speakStream] it grows while the answer arrives. The `part` number of
+  /// [partRanges] is an index in this list.
   List<SpeechPart> get parts => List.unmodifiable(_parts);
 
-  // Fires when parts were added (a new sentence of a stream is complete)
-  // or the list was cleared. Read `parts` again when you get it.
+  /// Fires when [speakStream] adds a new sentence or clears the list.
+  /// Read [parts] again when you get it.
   Stream<void> get partsChanged => _partsChanged.stream;
 
   // Every request gets its own id, so a late event cannot be mistaken.
@@ -168,12 +208,14 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (speaking != null && !speaking.isCompleted) speaking.complete();
   }
 
-  // Speaks one text with one voice. Completes when reading ends
-  // (also after pause and stop). Throws a SpeechException if it cannot speak.
+  /// Reads [text] with the voice for [languageTag], for example `en-US`.
+  ///
+  /// Completes when reading ends, also after [pause] and [stop].
+  /// Throws a [SpeechException] if the phone cannot speak.
   Future<void> speak(String text, {String languageTag = 'en-US'}) =>
       speakParts([Words(text, Script.other, languageTag)]);
 
-  // Stops the voice and forgets the position.
+  /// Stops the voice and forgets the position. An open stream ends too.
   Future<void> stop() async {
     final wasReading = _playing || _paused;
     _session++; // an open stream stops reading
@@ -189,7 +231,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (wasReading && !_done.isClosed) _done.add(null);
   }
 
+  /// The phone calls this for every word. Do not call it yourself.
   @override
+  @visibleForTesting
   void onWordRange(int utteranceId, int start, int end) {
     if (utteranceId != _utterance) return;
     final s = start + _offset;
@@ -199,12 +243,16 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _partRanges.add((part: _currentPart, start: s, end: e));
   }
 
+  /// The phone calls this when a text is finished. Do not call it yourself.
   @override
+  @visibleForTesting
   void onDone(int utteranceId) {
     if (utteranceId == _utterance) _endUtterance();
   }
 
+  /// The phone calls this when the voice fails. Do not call it yourself.
   @override
+  @visibleForTesting
   void onError(int utteranceId, String code, String message) {
     if (utteranceId != _utterance) return;
     _utterance = -1;
@@ -220,11 +268,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
     }
   }
 
-  Future<String?> getPlatformVersion() {
-    return AiReadAlongPlatform.instance.getPlatformVersion();
-  }
-
-  // Plays the parts one by one, each part with the voice for its script.
+  /// Reads the [parts] one by one, each with the voice for its script.
+  ///
+  /// Get the parts from [Segmenter]. [voiceMap] chooses the voices.
+  /// Completes when reading ends, also after [pause] and [stop].
+  /// Throws a [SpeechException] if the phone cannot speak.
   Future<void> speakParts(
     List<SpeechPart> parts, {
     VoiceMap voiceMap = const VoiceMap(),
@@ -241,10 +289,14 @@ class AiReadAlong implements ReadAlongFlutterApi {
     return playing;
   }
 
-  // Speaks text that arrives piece by piece (for example from an AI).
-  // It waits for a complete sentence, then speaks it while the next
-  // sentences are still arriving. Completes when the stream has ended
-  // (or after stop). If you pause, it keeps collecting text for resume().
+  /// Reads text that arrives piece by piece, for example from an AI.
+  ///
+  /// It cleans the Markdown and speaks each sentence as soon as it is complete,
+  /// while the next pieces of [chunks] are still arriving. After [pause] it
+  /// keeps collecting text for [resume].
+  ///
+  /// Completes when the stream has ended and everything is spoken, or after
+  /// [stop]. Throws a [SpeechException] if the phone cannot speak.
   Future<void> speakStream(
     Stream<String> chunks, {
     VoiceMap voiceMap = const VoiceMap(),
@@ -335,7 +387,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
     return wake.future;
   }
 
-  // Stops the voice now and remembers the word. Use resume() to continue.
+  /// Stops the voice and remembers the word. Use [resume] to continue.
+  ///
+  /// Does nothing when nothing is speaking.
   Future<void> pause() async {
     if (!_playing || _paused) return; // nothing is speaking, nothing to pause
     _paused = true;
@@ -355,7 +409,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (_owner == this) await _host.stop();
   }
 
-  // Continues after pause() from the word that was speaking.
+  /// Continues after [pause], from the start of the word that was speaking.
+  ///
+  /// Does nothing when the reading is not paused. Completes when reading ends.
   Future<void> resume() {
     if (!_paused) return Future<void>.value();
     _takeVoice();

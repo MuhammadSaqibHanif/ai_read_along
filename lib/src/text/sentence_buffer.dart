@@ -1,8 +1,13 @@
 import 'sentence_cutter.dart';
 
-// Collects streamed text chunks and gives back only COMPLETE sentences.
-// AI answers arrive in small pieces like "Hello wor" + "ld. How a" + "re you?".
+/// Collects streamed text and gives back only complete sentences.
+///
+/// AI answers arrive in small pieces, like `Hello wor` + `ld. How a` +
+/// `re you?`.
 class SentenceBuffer {
+  /// Creates an empty buffer.
+  SentenceBuffer();
+
   final _buffer = StringBuffer();
 
   // SentenceCutter knows where a sentence ends.
@@ -10,7 +15,7 @@ class SentenceBuffer {
   static const _cutter = SentenceCutter();
   static final _emptyLine = RegExp(r'\n\s*\n');
 
-  // Adds a chunk. Returns the sentences that are complete now.
+  /// Adds a [chunk]. Returns the sentences that are complete now.
   List<String> add(String chunk) {
     _buffer.write(chunk);
     final text = _buffer.toString();
@@ -34,7 +39,7 @@ class SentenceBuffer {
     return sentences;
   }
 
-  // Call when the stream is over. Returns the last unfinished text.
+  /// Call this when the stream is over. Returns the last unfinished text.
   String flush() {
     final rest = _buffer.toString().trim();
     _buffer.clear();
