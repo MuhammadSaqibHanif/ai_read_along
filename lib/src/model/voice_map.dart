@@ -16,8 +16,8 @@ class VoiceMap {
   // If we add a new Script later, this code will not compile until
   // we choose its voice here, so no script can be forgotten.
   String tagFor(Script script) => switch (script) {
-    Script.latin => latin,
-    Script.arabic => arabic,
-    Script.other => other,
-  };
+        Script.latin => latin,
+        Script.arabic => arabic,
+        Script.other => other,
+      };
 }

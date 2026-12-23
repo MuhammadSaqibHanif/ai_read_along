@@ -3,7 +3,8 @@ import 'package:pigeon/pigeon.dart';
 @ConfigurePigeon(
   PigeonOptions(
     dartOut: 'lib/src/messages.g.dart',
-    kotlinOut: 'android/src/main/kotlin/io/github/muhammadsaqibhanif/ai_read_along/Messages.g.kt',
+    kotlinOut:
+        'android/src/main/kotlin/io/github/muhammadsaqibhanif/ai_read_along/Messages.g.kt',
     kotlinOptions: KotlinOptions(
       package: 'io.github.muhammadsaqibhanif.ai_read_along',
     ),

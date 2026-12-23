@@ -20,9 +20,9 @@ class Segmenter {
           Pause() => [part],
           // Words: one new Words for each script piece.
           Words(text: final sentence) => [
-            for (final (script, piece) in _detector.runs(sentence))
-              if (piece.trim().isNotEmpty) Words(piece.trim(), script),
-          ],
+              for (final (script, piece) in _detector.runs(sentence))
+                if (piece.trim().isNotEmpty) Words(piece.trim(), script),
+            ],
         },
     ];
   }

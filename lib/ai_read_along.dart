@@ -148,15 +148,15 @@ class AiReadAlong implements ReadAlongFlutterApi {
     final speaking = _speaking = Completer<void>();
     _host
         .speak(
-          SpeakRequest(utteranceId: id, text: text, languageTag: languageTag),
-        )
+      SpeakRequest(utteranceId: id, text: text, languageTag: languageTag),
+    )
         .catchError((Object e, StackTrace s) {
-          if (speaking.isCompleted) return;
-          final error = e is PlatformException
-              ? SpeechException.fromPlatform(e, languageTag: languageTag)
-              : e;
-          speaking.completeError(error, s);
-        });
+      if (speaking.isCompleted) return;
+      final error = e is PlatformException
+          ? SpeechException.fromPlatform(e, languageTag: languageTag)
+          : e;
+      speaking.completeError(error, s);
+    });
     return speaking.future;
   }
 

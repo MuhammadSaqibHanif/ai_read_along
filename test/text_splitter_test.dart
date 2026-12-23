@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 // Turns a part into a short text, so the tests are easy to read.
 // No "default" here: the compiler checks that both types are handled.
 String describe(SpeechPart p) => switch (p) {
-  Words(:final text) => 'W:$text',
-  Pause(:final duration) => 'P:${duration.inMilliseconds}',
-};
+      Words(:final text) => 'W:$text',
+      Pause(:final duration) => 'P:${duration.inMilliseconds}',
+    };
 
 void main() {
   const splitter = TextSplitter();

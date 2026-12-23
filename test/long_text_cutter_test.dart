@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   // Cuts the text and gives back the pieces as text.
   List<String> cut(String text, int max) => [
-    for (final p in cutLongText(text, max)) text.substring(p.start, p.end),
-  ];
+        for (final p in cutLongText(text, max)) text.substring(p.start, p.end),
+      ];
 
   test('short text stays in one piece', () {
     expect(cut('Hello', 10), ['Hello']);

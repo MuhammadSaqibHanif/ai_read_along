@@ -20,7 +20,8 @@ class SentenceBuffer {
     final ends = {
       ..._cutter.ends(text, streaming: true),
       for (final match in _emptyLine.allMatches(text)) match.end,
-    }.toList()..sort();
+    }.toList()
+      ..sort();
     for (final end in ends) {
       final sentence = text.substring(start, end).trim();
       if (sentence.isNotEmpty) sentences.add(sentence);

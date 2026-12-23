@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Shows script too. No default: the compiler checks all cases.
 String describe(SpeechPart p) => switch (p) {
-  Words(:final text, :final script) => 'W:${script.name}:$text',
-  Pause(:final duration) => 'P:${duration.inMilliseconds}',
-};
+      Words(:final text, :final script) => 'W:${script.name}:$text',
+      Pause(:final duration) => 'P:${duration.inMilliseconds}',
+    };
 
 void main() {
   const segmenter = Segmenter();
