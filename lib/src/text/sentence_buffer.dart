@@ -1,3 +1,5 @@
+import 'package:meta/meta.dart';
+
 import 'sentence_cutter.dart';
 
 /// Collects streamed text and gives back only complete sentences.
@@ -16,7 +18,14 @@ class SentenceBuffer {
   static final _emptyLine = RegExp(r'\n\s*\n');
 
   /// Adds a [chunk]. Returns the sentences that are complete now.
-  List<String> add(String chunk) {
+  List<String> add(String chunk) => [
+        for (final piece in addRaw(chunk))
+          if (piece.trim().isNotEmpty) piece.trim(),
+      ];
+
+  /// Like [add], but keeps the spaces and new lines around each sentence.
+  @internal
+  List<String> addRaw(String chunk) {
     _buffer.write(chunk);
     final text = _buffer.toString();
     final sentences = <String>[];
@@ -28,8 +37,7 @@ class SentenceBuffer {
     }.toList()
       ..sort();
     for (final end in ends) {
-      final sentence = text.substring(start, end).trim();
-      if (sentence.isNotEmpty) sentences.add(sentence);
+      sentences.add(text.substring(start, end));
       start = end;
     }
     // Keep the unfinished rest for the next chunk.
@@ -40,8 +48,12 @@ class SentenceBuffer {
   }
 
   /// Call this when the stream is over. Returns the last unfinished text.
-  String flush() {
-    final rest = _buffer.toString().trim();
+  String flush() => flushRaw().trim();
+
+  /// Like [flush], but keeps the spaces and new lines.
+  @internal
+  String flushRaw() {
+    final rest = _buffer.toString();
     _buffer.clear();
     return rest;
   }

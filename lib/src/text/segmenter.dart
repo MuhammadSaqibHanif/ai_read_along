@@ -17,18 +17,29 @@ class Segmenter {
 
   /// Cuts [text] into [Words] and [Pause] parts.
   List<SpeechPart> segment(String text) {
-    return [
-      for (final part in _splitter.split(text))
-        ...switch (part) {
-          // A pause stays as it is.
-          Pause() => [part],
-          // Words: one new Words for each script piece.
-          Words(text: final sentence) => [
-              for (final (script, piece) in _detector.runs(sentence))
-                if (piece.trim().isNotEmpty) Words(piece.trim(), script),
-            ],
-        },
-    ];
+    final parts = <SpeechPart>[];
+    for (final part in _splitter.split(text)) {
+      switch (part) {
+        case Pause():
+          parts.add(part); // a pause stays as it is
+        case Words(text: final sentence, textBefore: final first):
+          // One new Words for each script piece. The spaces around a piece
+          // are not spoken: they go to textBefore.
+          var before = first;
+          for (final (script, piece) in _detector.runs(sentence)) {
+            final words = piece.trim();
+            if (words.isEmpty) {
+              before += piece;
+              continue;
+            }
+            final start = piece.indexOf(words);
+            before += piece.substring(0, start);
+            parts.add(Words(words, script, null, before));
+            before = piece.substring(start + words.length);
+          }
+      }
+    }
+    return parts;
   }
 
   /// Like [segment], but runs in another isolate, so a long text does not

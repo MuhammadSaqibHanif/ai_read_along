@@ -29,6 +29,7 @@ export 'src/model/speech_part.dart';
 export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
+export 'src/widget/read_along_text.dart';
 
 /// The place of one spoken word: `text.substring(range.start, range.end)`.
 typedef WordRange = ({int start, int end});
@@ -95,6 +96,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
       _partRanges.close(),
       _done.close(),
       _partsChanged.close(),
+      _partStarts.close(),
     ]);
   }
 
@@ -118,6 +120,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   final _partRanges = StreamController<PartRange>.broadcast();
   final _done = StreamController<void>.broadcast();
   final _partsChanged = StreamController<void>.broadcast();
+  final _partStarts = StreamController<int>.broadcast();
 
   // What we are playing now.
   List<SpeechPart> _parts = <SpeechPart>[];
@@ -142,6 +145,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   bool _streaming = false; // more text may still come
   Completer<void>? _wake; // the play loop waits here for the next sentence
   Future<void> Function()? _cancelStream; // ends the open stream
+  String _gap = ''; // spaces and new lines before the next sentence
 
   // Pause remembers where to continue.
   bool _paused = false;
@@ -158,6 +162,20 @@ class AiReadAlong implements ReadAlongFlutterApi {
   /// Use it with [speakParts] and [speakStream].
   Stream<PartRange> get partRanges => _partRanges.stream;
 
+  /// Fires when the voice starts a new part. The number is an index in [parts].
+  ///
+  /// It also works on phones that do not report single words.
+  Stream<int> get partStarts => _partStarts.stream;
+
+  /// The part that is read now, or null when nothing is read.
+  /// It stays after [pause].
+  int? get currentPart => _readingPart;
+  int? _readingPart;
+
+  /// The word that is spoken now, or null. It stays after [pause].
+  PartRange? get currentWord => _currentWord;
+  PartRange? _currentWord;
+
   /// Fires once when reading ends: after the last word, after [stop], or after
   /// an error. It does not fire after [pause].
   Stream<void> get done => _done.stream;
@@ -171,8 +189,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
   /// [partRanges] is an index in this list.
   List<SpeechPart> get parts => List.unmodifiable(_parts);
 
-  /// Fires when [speakStream] adds a new sentence or clears the list.
-  /// Read [parts] again when you get it.
+  /// Fires when [parts] changes: a new text starts, or [speakStream] adds a
+  /// new sentence. Read [parts] again when you get it.
   Stream<void> get partsChanged => _partsChanged.stream;
 
   // Every request gets its own id, so a late event cannot be mistaken.
@@ -224,6 +242,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _paused = false; // a stopped answer cannot be resumed
     _streaming = false;
     _playing = false; // so pause() right after stop() does nothing
+    _clearPosition();
     _endUtterance();
     _notify();
     // Never stop a voice that belongs to another object.
@@ -240,7 +259,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
     final e = end + _offset;
     _lastStart = s;
     _words.add((start: s, end: e));
-    _partRanges.add((part: _currentPart, start: s, end: e));
+    final word = _currentWord = (part: _currentPart, start: s, end: e);
+    _partRanges.add(word);
   }
 
   /// The phone calls this when a text is finished. Do not call it yourself.
@@ -268,25 +288,75 @@ class AiReadAlong implements ReadAlongFlutterApi {
     }
   }
 
+  /// Reads a Markdown text, for example a finished AI answer.
+  ///
+  /// It cleans the Markdown, cuts the text into sentences, and reads every
+  /// part with the voice for its script. Plain text works too.
+  ///
+  /// Completes when reading ends, also after [pause] and [stop].
+  /// Throws a [SpeechException] if the phone cannot speak.
+  Future<void> speakMarkdown(
+    String markdown, {
+    VoiceMap voiceMap = const VoiceMap(),
+  }) =>
+      speakParts(partsOf(markdown), voiceMap: voiceMap);
+
+  /// Cleans a Markdown text and cuts it into parts for [speakParts].
+  static List<SpeechPart> partsOf(String markdown) =>
+      const Segmenter().segment(const TextCleaner().clean(markdown));
+
   /// Reads the [parts] one by one, each with the voice for its script.
   ///
-  /// Get the parts from [Segmenter]. [voiceMap] chooses the voices.
+  /// Get the parts from [partsOf] or [Segmenter]. [voiceMap] chooses the
+  /// voices. To start later in the text, set [startPart] (an index in [parts])
+  /// and [startOffset] (a position in the text of that part).
+  ///
   /// Completes when reading ends, also after [pause] and [stop].
   /// Throws a [SpeechException] if the phone cannot speak.
   Future<void> speakParts(
     List<SpeechPart> parts, {
     VoiceMap voiceMap = const VoiceMap(),
+    int startPart = 0,
+    int startOffset = 0,
   }) {
     _takeVoice();
     _session++;
     _stopReadingStream();
-    _endUtterance();
     _parts = List.of(parts); // our own list, so we can change it
     _voiceMap = voiceMap;
     _streaming = false;
-    final playing = _play(fromPart: 0, fromOffset: 0);
+    final playing = _jump(startPart, startOffset);
+    if (!_partsChanged.isClosed) _partsChanged.add(null);
+    return playing;
+  }
+
+  /// Jumps to another place in [parts] and reads from there.
+  ///
+  /// [part] is an index in [parts], and [offset] is a position in the text of
+  /// that part. It works while reading, after [pause], and after the end. An
+  /// open [speakStream] keeps collecting text.
+  ///
+  /// Completes when reading ends, also after [pause] and [stop].
+  Future<void> speakFrom(int part, {int offset = 0}) {
+    RangeError.checkValidIndex(part, _parts, 'part');
+    _takeVoice();
+    return _jump(part, offset);
+  }
+
+  // Ends what we speak now and starts a new play loop at the new place.
+  Future<void> _jump(int part, int offset) {
+    // Without this, the old text goes on if the new place starts with silence.
+    if (_speaking != null) unawaited(_host.stop());
+    _endUtterance();
+    _clearPosition();
+    final playing = _play(fromPart: part, fromOffset: offset);
     _notify(); // wake an old loop, it will see that it is old and end
     return playing;
+  }
+
+  void _clearPosition() {
+    _readingPart = null;
+    _currentWord = null;
   }
 
   /// Reads text that arrives piece by piece, for example from an AI.
@@ -304,13 +374,12 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _takeVoice();
     final mySession = ++_session;
     _stopReadingStream(); // an older stream must stop reading
-    _endUtterance();
     _parts = <SpeechPart>[];
     if (!_partsChanged.isClosed) _partsChanged.add(null);
     _voiceMap = voiceMap;
     _streaming = true;
-    final playing = _play(fromPart: 0, fromOffset: 0);
-    _notify();
+    _gap = '';
+    final playing = _jump(0, 0);
 
     final buffer = SentenceBuffer();
     final ended = Completer<void>();
@@ -318,7 +387,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     // at once, even when no new text arrives.
     final sub = chunks.listen(
       (chunk) {
-        if (_session == mySession) buffer.add(chunk).forEach(_addSentence);
+        if (_session == mySession) buffer.addRaw(chunk).forEach(_addSentence);
       },
       onError: (Object error, StackTrace stack) {
         if (!ended.isCompleted) ended.completeError(error, stack);
@@ -342,8 +411,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     try {
       await ended.future;
       if (_session == mySession) {
-        final rest = buffer.flush();
-        if (rest.isNotEmpty) _addSentence(rest);
+        _addSentence(buffer.flushRaw());
       }
     } finally {
       // We do not wait here: an AI stream that hangs can take long to close.
@@ -364,13 +432,32 @@ class AiReadAlong implements ReadAlongFlutterApi {
   }
 
   // Cleans one sentence, cuts it into parts and adds it to the queue.
-  void _addSentence(String sentence) {
-    final parts = const Segmenter().segment(
-      const TextCleaner().clean(sentence),
-    );
+  // [raw] still has the spaces and new lines around the sentence.
+  void _addSentence(String raw) {
+    final left = raw.trimLeft();
+    _gap += raw.substring(0, raw.length - left.length);
+    final parts = partsOf(left);
     if (parts.isEmpty) return;
-    if (_parts.isNotEmpty) _parts.add(const Pause(TextSplitter.sentencePause));
+    final lines = '\n'.allMatches(_gap).length;
+    if (_parts.isNotEmpty) {
+      _parts.add(
+        Pause(
+          lines > 1 ? TextSplitter.paragraphPause : TextSplitter.sentencePause,
+        ),
+      );
+    }
+    final before = switch (lines) {
+      0 => _gap,
+      1 => '\n',
+      _ => '\n\n',
+    };
+    // The first part gets the gap in front of the sentence.
+    final first = parts.first;
+    if (first is Words) {
+      parts[0] = Words(first.text, first.script, first.languageTag, before);
+    }
     _parts.addAll(parts);
+    _gap = raw.substring(raw.trimRight().length); // for the next sentence
     if (!_partsChanged.isClosed) _partsChanged.add(null);
     _notify();
   }
@@ -446,6 +533,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
         switch (_parts[i]) {
           case Words(:final text, :final script, :final languageTag):
             _pausedInWords = true;
+            _readingPart = i;
+            _currentWord = null;
+            _partStarts.add(i);
             final wanted = i == fromPart ? fromOffset : 0;
             // Never start after the end of the text (that would crash).
             final from = wanted > text.length ? text.length : wanted;
@@ -481,6 +571,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
           _offset = 0;
           _lastStart = 0;
         }
+        if (ended) _clearPosition();
         if (ended && !_done.isClosed) _done.add(null);
       }
     }

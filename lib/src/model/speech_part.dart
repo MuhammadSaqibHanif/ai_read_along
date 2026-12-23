@@ -10,7 +10,8 @@ sealed class SpeechPart {
 /// Text to speak out loud.
 final class Words extends SpeechPart {
   /// Creates a part with words. [script] or [languageTag] chooses the voice.
-  const Words(this.text, [this.script = Script.other, this.languageTag]);
+  const Words(this.text,
+      [this.script = Script.other, this.languageTag, this.textBefore = ' ']);
 
   /// The text to speak.
   final String text;
@@ -22,6 +23,24 @@ final class Words extends SpeechPart {
   ///
   /// Use it when one page holds Urdu and Arabic: both use the Arabic script.
   final String? languageTag;
+
+  /// The text between the part before and this one: a space, a new line, an
+  /// empty line, or nothing.
+  ///
+  /// The voice does not speak it. It is for drawing: if you join
+  /// `textBefore + text` of all [Words], you get the full text back.
+  final String textBefore;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Words &&
+      other.text == text &&
+      other.script == script &&
+      other.languageTag == languageTag &&
+      other.textBefore == textBefore;
+
+  @override
+  int get hashCode => Object.hash(text, script, languageTag, textBefore);
 }
 
 /// Silence for a short time.
@@ -31,4 +50,11 @@ final class Pause extends SpeechPart {
 
   /// How long the silence is.
   final Duration duration;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Pause && other.duration == duration;
+
+  @override
+  int get hashCode => duration.hashCode;
 }

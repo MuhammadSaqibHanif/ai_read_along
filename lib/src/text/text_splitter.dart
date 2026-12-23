@@ -1,4 +1,5 @@
 import '../model/speech_part.dart';
+import 'script.dart';
 import 'sentence_cutter.dart';
 
 /// Cuts clean text into sentences, with a pause between them.
@@ -23,6 +24,7 @@ class TextSplitter {
     // 2. Cut each paragraph into sentences.
     // 3. Put a Pause between sentences and between paragraphs.
     final parts = <SpeechPart>[];
+    var done = 0; // everything before this place is already in a part
     final paragraphs = text.split(RegExp(r'\n\s*\n'));
 
     for (final paragraph in paragraphs) {
@@ -35,7 +37,12 @@ class TextSplitter {
       if (parts.isNotEmpty) parts.add(const Pause(paragraphPause));
       for (var i = 0; i < sentences.length; i++) {
         if (i > 0) parts.add(const Pause(sentencePause));
-        parts.add(Words(sentences[i]));
+        // Remember the text in front (spaces, new lines), so an app can draw
+        // the text as it was.
+        final start = text.indexOf(sentences[i], done);
+        final before = text.substring(done, start);
+        parts.add(Words(sentences[i], Script.other, null, before));
+        done = start + sentences[i].length;
       }
     }
     return parts;
