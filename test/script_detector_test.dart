@@ -49,4 +49,10 @@ void main() {
   test("Urdu 'سلام' is one arabic run.", () {
     expect(detector.runs('سلام'), [(Script.arabic, 'سلام')]);
   });
+
+  test('a religious sign keeps the English voice', () {
+    expect(detector.runs('The Prophet \uFDFA said this.'), [
+      (Script.latin, 'The Prophet \uFDFA said this.'),
+    ]);
+  });
 }

@@ -1,12 +1,14 @@
+import 'sentence_cutter.dart';
+
 // Collects streamed text chunks and gives back only COMPLETE sentences.
 // AI answers arrive in small pieces like "Hello wor" + "ld. How a" + "re you?".
 class SentenceBuffer {
   final _buffer = StringBuffer();
 
-  // A sentence ends at ! ? or ؟ (Arabic question mark) before a space,
-  // at a . before a space (but not after a digit, so "1." and "3.14" are safe),
-  // or at an empty line (a new paragraph).
-  static final _end = RegExp(r'[!?؟]+(?=\s)|(?<!\d)\.+(?=\s)|\n\s*\n');
+  // SentenceCutter knows where a sentence ends.
+  // An empty line (a new paragraph) also ends it.
+  static const _cutter = SentenceCutter();
+  static final _emptyLine = RegExp(r'\n\s*\n');
 
   // Adds a chunk. Returns the sentences that are complete now.
   List<String> add(String chunk) {
@@ -14,10 +16,15 @@ class SentenceBuffer {
     final text = _buffer.toString();
     final sentences = <String>[];
     var start = 0;
-    for (final match in _end.allMatches(text)) {
-      final sentence = text.substring(start, match.end).trim();
+    // A Set removes doubles, and sort puts all the ends in reading order.
+    final ends = {
+      ..._cutter.ends(text, streaming: true),
+      for (final match in _emptyLine.allMatches(text)) match.end,
+    }.toList()..sort();
+    for (final end in ends) {
+      final sentence = text.substring(start, end).trim();
       if (sentence.isNotEmpty) sentences.add(sentence);
-      start = match.end;
+      start = end;
     }
     // Keep the unfinished rest for the next chunk.
     _buffer

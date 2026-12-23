@@ -36,13 +36,25 @@ void main() {
     ]);
   });
 
-  // Known limit: a dot inside a number cuts the sentence in two.
-  // This test shows today's behaviour. We will fix it in Week 2.
-  test('known limit: 3.14 is cut at the dot', () {
+  test('3.14 stays in one sentence', () {
     expect(splitter.split('Pi is 3.14 today.').map(describe), [
-      'W:Pi is 3.',
+      'W:Pi is 3.14 today.',
+    ]);
+  });
+
+  test('list items stay apart', () {
+    expect(splitter.split('Buy milk\nCall Ali').map(describe), [
+      'W:Buy milk',
       'P:300',
-      'W:14 today.',
+      'W:Call Ali',
+    ]);
+  });
+
+  test('a line with only signs is not spoken', () {
+    expect(splitter.split('One.\n---\nTwo.').map(describe), [
+      'W:One.',
+      'P:300',
+      'W:Two.',
     ]);
   });
 }

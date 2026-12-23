@@ -1,4 +1,5 @@
 import '../model/speech_part.dart';
+import 'sentence_cutter.dart';
 
 // Cuts clean text into a list of Words and Pause parts.
 class TextSplitter {
@@ -8,8 +9,10 @@ class TextSplitter {
   static const sentencePause = Duration(milliseconds: 300);
   static const paragraphPause = Duration(milliseconds: 700);
 
-  // One sentence = letters up to . ! or ? (or end of the line)
-  static final _sentence = RegExp(r'[^.!?\n]+[.!?]*');
+  static const _cutter = SentenceCutter();
+
+  // Only signs and spaces, like "---" or "...": there is nothing to say.
+  static final _onlySigns = RegExp(r'^[\s\p{P}]*$', unicode: true);
 
   List<SpeechPart> split(String text) {
     // 1. Cut the text into paragraphs (a blank line between them).
@@ -19,11 +22,10 @@ class TextSplitter {
     final paragraphs = text.split(RegExp(r'\n\s*\n'));
 
     for (final paragraph in paragraphs) {
-      final sentences = _sentence
-          .allMatches(paragraph)
-          .map((m) => m.group(0)!.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
+      // A new line also ends a sentence, so list items stay apart.
+      final sentences = [
+        for (final line in paragraph.split('\n')) ..._sentencesOf(line),
+      ];
       if (sentences.isEmpty) continue;
 
       if (parts.isNotEmpty) parts.add(const Pause(paragraphPause));
@@ -33,5 +35,18 @@ class TextSplitter {
       }
     }
     return parts;
+  }
+
+  // Cuts one line into sentences.
+  List<String> _sentencesOf(String line) {
+    final sentences = <String>[];
+    var start = 0;
+    // line.length closes the last sentence, also when it has no end mark.
+    for (final end in [..._cutter.ends(line), line.length]) {
+      final sentence = line.substring(start, end).trim();
+      if (!_onlySigns.hasMatch(sentence)) sentences.add(sentence);
+      start = end;
+    }
+    return sentences;
   }
 }

@@ -20,8 +20,13 @@ class ScriptDetector {
   bool _inRanges(int rune, List<(int, int)> ranges) =>
       ranges.any((r) => rune >= r.$1 && rune <= r.$2);
 
+  // Religious signs written as ONE character: ﷺ, ﷻ and ﷽.
+  // They are "other", so an English sentence keeps its English voice.
+  static const _signs = {0xFDFA, 0xFDFB, 0xFDFD};
+
   // The script of ONE character (a rune).
   Script ofRune(int rune) {
+    if (_signs.contains(rune)) return Script.other;
     if (_inRanges(rune, _arabic)) return Script.arabic;
     if (_inRanges(rune, _latin)) return Script.latin;
     return Script.other; // space, digit, dot, emoji...

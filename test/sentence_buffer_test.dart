@@ -20,9 +20,25 @@ void main() {
     expect(buffer.add(' Next'), ['Done.']);
   });
 
-  test('a dot after a digit is not a sentence end', () {
+  test('a year can end a sentence', () {
     final buffer = SentenceBuffer();
-    expect(buffer.add('Step 1. Build. '), ['Step 1. Build.']);
+    expect(buffer.add('It began in 2024. Then it grew. '), [
+      'It began in 2024.',
+      'Then it grew.',
+    ]);
+  });
+
+  test('a list number waits for its text', () {
+    final buffer = SentenceBuffer();
+    expect(buffer.add('1. '), isEmpty);
+    expect(buffer.add('Buy milk. '), ['1. Buy milk.']);
+  });
+
+  test('"No." waits, because a number may follow', () {
+    final buffer = SentenceBuffer();
+    expect(buffer.add('No. '), isEmpty);
+    expect(buffer.add('5 is open. '), ['No. 5 is open.']);
+    expect(buffer.add('No. Then'), ['No.']);
   });
 
   test('a decimal number stays in one piece', () {
