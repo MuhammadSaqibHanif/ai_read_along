@@ -53,7 +53,7 @@ class _DemoPageState extends State<DemoPage> {
         setState(() => _parts = _readAlong.parts);
       }),
     );
-    // When a part finishes, remove the highlight.
+    // When reading ends, remove the highlight.
     _subs.add(
       _readAlong.done.listen((_) {
         setState(() {
@@ -70,6 +70,7 @@ class _DemoPageState extends State<DemoPage> {
     for (final sub in _subs) {
       sub.cancel();
     }
+    _readAlong.dispose(); // stops the voice when this screen closes
     _controller.dispose();
     super.dispose();
   }
@@ -91,7 +92,25 @@ class _DemoPageState extends State<DemoPage> {
     _clearScreen();
     setState(() => _parts = parts);
     // Mouth: one part after another, each with the voice of its script.
-    await _readAlong.speakParts(parts);
+    await _showError(_readAlong.speakParts(parts));
+  }
+
+  // If the phone has no voice for the language, tell the user.
+  Future<void> _showError(Future<void> reading) async {
+    try {
+      await reading;
+    } on SpeechException catch (e) {
+      if (!mounted) return;
+      final message = switch (e.error) {
+        SpeechError.voiceNotInstalled =>
+          'Please download the voice for ${e.languageTag} in the settings.',
+        SpeechError.languageNotSupported =>
+          'This phone has no voice for ${e.languageTag}.',
+        _ => 'The voice does not work: ${e.message}',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   // Pretends to be an AI: sends the text word by word, slowly.
@@ -106,7 +125,7 @@ class _DemoPageState extends State<DemoPage> {
   Future<void> _speakStream() async {
     _clearScreen();
     // The package speaks each sentence as soon as it is complete.
-    await _readAlong.speakStream(_fakeAiAnswer(_controller.text));
+    await _showError(_readAlong.speakStream(_fakeAiAnswer(_controller.text)));
   }
 
   // Draw all Words parts; only the active one gets a yellow word.
@@ -176,7 +195,7 @@ class _DemoPageState extends State<DemoPage> {
                   child: const Text('Pause'),
                 ),
                 OutlinedButton(
-                  onPressed: _readAlong.resume,
+                  onPressed: () => _showError(_readAlong.resume()),
                   child: const Text('Resume'),
                 ),
                 OutlinedButton(

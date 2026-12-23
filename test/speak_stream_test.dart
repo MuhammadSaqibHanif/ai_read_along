@@ -1,21 +1,9 @@
 import 'dart:async';
 
 import 'package:ai_read_along/ai_read_along.dart';
-import 'package:ai_read_along/src/messages.g.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// A fake "phone": it only remembers what we asked it to speak.
-class FakeHost extends ReadAlongHostApi {
-  final spoken = <SpeakRequest>[];
-
-  @override
-  Future<void> speak(SpeakRequest request) async => spoken.add(request);
-
-  @override
-  Future<void> stop() async {}
-
-  List<String> get texts => spoken.map((r) => r.text).toList();
-}
+import 'fake_host.dart';
 
 // The pause between 2 sentences is 300 ms, so we wait a bit longer.
 Future<void> waitForSentencePause() =>
@@ -38,12 +26,12 @@ void main() {
     await pumpEventQueue();
     expect(host.texts, ['Hello world.']); // "How are you?" may still grow
 
-    readAlong.onDone(); // the first sentence finished
+    readAlong.onDone(host.id); // the first sentence finished
     await controller.close(); // the stream ends, so the rest is a sentence
     await waitForSentencePause();
     expect(host.texts, ['Hello world.', 'How are you?']);
 
-    readAlong.onDone();
+    readAlong.onDone(host.id);
     await playing;
   });
 
@@ -57,7 +45,7 @@ void main() {
     await pumpEventQueue();
     expect(host.texts, ['Here are 3 tips.']);
 
-    readAlong.onDone();
+    readAlong.onDone(host.id);
     await controller.close();
     await playing;
   });
@@ -90,7 +78,7 @@ void main() {
 
       controller.add('One. ');
       await pumpEventQueue();
-      readAlong.onDone(); // "One." finished, now we wait for more text
+      readAlong.onDone(host.id); // "One." finished, now we wait for more text
       await pumpEventQueue();
 
       await readAlong.pause();
@@ -102,7 +90,7 @@ void main() {
       await waitForSentencePause();
       expect(host.texts, ['One.', 'Two.']);
 
-      readAlong.onDone();
+      readAlong.onDone(host.id);
       await controller.close();
       await resumed;
       await playing;

@@ -12,21 +12,34 @@ import 'package:pigeon/pigeon.dart';
 )
 // What Dart asks the phone to say.
 class SpeakRequest {
-  SpeakRequest({required this.text, required this.languageTag});
+  SpeakRequest({
+    required this.utteranceId,
+    required this.text,
+    required this.languageTag,
+  });
+  // A new number for every request. Every event brings it back,
+  // so a late event of an old text cannot move the new highlight.
+  int utteranceId;
   String text;
   String languageTag; // for example "en-US" or "ar"
 }
 
 // Dart calls the phone (Kotlin/Swift).
+// "@async" = the phone may answer later, and it can answer with an error.
 @HostApi()
 abstract class ReadAlongHostApi {
+  @async
   void speak(SpeakRequest request);
+  @async
+  bool isLanguageAvailable(String languageTag);
+  int maxInputLength();
   void stop();
 }
 
 // The phone calls Dart (word highlight comes from here).
 @FlutterApi()
 abstract class ReadAlongFlutterApi {
-  void onWordRange(int start, int end);
-  void onDone();
+  void onWordRange(int utteranceId, int start, int end);
+  void onDone(int utteranceId);
+  void onError(int utteranceId, String code, String message);
 }

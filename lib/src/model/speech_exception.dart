@@ -1,0 +1,63 @@
+import 'package:flutter/services.dart';
+
+/// Why the voice could not speak.
+enum SpeechError {
+  /// The phone supports this language, but its voice is not downloaded yet.
+  voiceNotInstalled,
+
+  /// The phone has no voice for this language.
+  languageNotSupported,
+
+  /// The phone has no speech engine, or the engine did not start.
+  engineUnavailable,
+
+  /// The voice started, but it failed while speaking.
+  synthesisFailed,
+
+  /// Any other problem. Read [SpeechException.message].
+  unknown,
+}
+
+/// Thrown when the phone cannot speak the text.
+///
+/// ```dart
+/// try {
+///   await readAlong.speak('سلام', languageTag: 'ur-PK');
+/// } on SpeechException catch (e) {
+///   if (e.error == SpeechError.voiceNotInstalled) {
+///     // Ask the user to download the voice.
+///   }
+/// }
+/// ```
+class SpeechException implements Exception {
+  /// Creates an exception.
+  const SpeechException(this.error, {this.languageTag, this.message});
+
+  /// Turns an error code from Kotlin or Swift into a [SpeechException].
+  factory SpeechException.fromPlatform(
+    PlatformException e, {
+    String? languageTag,
+  }) {
+    final error = switch (e.code) {
+      'voice-not-installed' => SpeechError.voiceNotInstalled,
+      'language-not-supported' => SpeechError.languageNotSupported,
+      'engine-unavailable' => SpeechError.engineUnavailable,
+      'synthesis-failed' => SpeechError.synthesisFailed,
+      _ => SpeechError.unknown,
+    };
+    return SpeechException(error, languageTag: languageTag, message: e.message);
+  }
+
+  /// What went wrong.
+  final SpeechError error;
+
+  /// The language we asked for, for example `ur-PK`.
+  final String? languageTag;
+
+  /// More details from the phone. This text is for developers, not for users.
+  final String? message;
+
+  @override
+  String toString() =>
+      'SpeechException(${error.name}, language: $languageTag, $message)';
+}

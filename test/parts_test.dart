@@ -1,17 +1,9 @@
 import 'dart:async';
 
 import 'package:ai_read_along/ai_read_along.dart';
-import 'package:ai_read_along/src/messages.g.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// A fake "phone": it speaks nothing and only answers.
-class FakeHost extends ReadAlongHostApi {
-  @override
-  Future<void> speak(SpeakRequest request) async {}
-
-  @override
-  Future<void> stop() async {}
-}
+import 'fake_host.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

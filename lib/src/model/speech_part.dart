@@ -8,10 +8,13 @@ sealed class SpeechPart {
 
 // Text to speak out loud.
 final class Words extends SpeechPart {
-  const Words(this.text, [this.script = Script.other]);
+  const Words(this.text, [this.script = Script.other, this.languageTag]);
   final String text;
   // Which writing system. It decides which voice speaks this text.
   final Script script;
+  // The exact voice language, for example "ur-PK". It wins over VoiceMap,
+  // so one page can hold Urdu and Arabic (both use the Arabic script).
+  final String? languageTag;
 }
 
 // Silence for a short time. No voice here.

@@ -14,11 +14,10 @@ import 'package:ai_read_along/ai_read_along.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('getPlatformVersion test', (WidgetTester tester) async {
-    final AiReadAlong plugin = AiReadAlong();
-    final String? version = await plugin.getPlatformVersion();
-    // The version string depends on the host platform running the test, so
-    // just assert that some non-empty string is returned.
-    expect(version?.isNotEmpty, true);
+  testWidgets('the phone answers which voices it has', (tester) async {
+    final readAlong = AiReadAlong();
+    // Not every phone has the same voices, so we only check that it answers.
+    expect(await readAlong.isLanguageAvailable('en-US'), isA<bool>());
+    await readAlong.dispose();
   });
 }

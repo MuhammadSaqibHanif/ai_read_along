@@ -4,18 +4,19 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'ai_read_along'
-  s.version          = '0.0.1'
-  s.summary          = 'A new Flutter plugin project.'
+  s.version          = '0.5.0'
+  s.summary          = 'Speaks text and AI answers with word highlight.'
   s.description      = <<-DESC
-A new Flutter plugin project.
+Speaks text and streamed AI answers with the voice of the phone,
+and reports every spoken word so the app can highlight it.
                        DESC
-  s.homepage         = 'http://example.com'
+  s.homepage         = 'https://github.com/MuhammadSaqibHanif/ai_read_along'
   s.license          = { :file => '../LICENSE' }
-  s.author           = { 'Your Company' => 'email@example.com' }
+  s.author           = 'Muhammad Saqib Hanif'
   s.source           = { :path => '.' }
   s.source_files = 'ai_read_along/Sources/ai_read_along/**/*'
   s.dependency 'Flutter'
-  s.platform = :ios, '15.0'
+  s.platform = :ios, '12.0'
 
   # Flutter.framework does not contain a i386 slice.
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }

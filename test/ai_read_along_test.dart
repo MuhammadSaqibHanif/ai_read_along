@@ -1,26 +1,18 @@
+import 'dart:async';
+
 import 'package:ai_read_along/ai_read_along.dart';
 import 'package:ai_read_along/ai_read_along_method_channel.dart';
 import 'package:ai_read_along/ai_read_along_platform_interface.dart';
-import 'package:ai_read_along/src/messages.g.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+import 'fake_host.dart';
 
 class MockAiReadAlongPlatform
     with MockPlatformInterfaceMixin
     implements AiReadAlongPlatform {
   @override
   Future<String?> getPlatformVersion() => Future.value('42');
-}
-
-// A fake "phone": it only remembers what we asked it to speak.
-class FakeHost extends ReadAlongHostApi {
-  final spoken = <SpeakRequest>[];
-
-  @override
-  Future<void> speak(SpeakRequest request) async => spoken.add(request);
-
-  @override
-  Future<void> stop() async {}
 }
 
 void main() {
@@ -40,9 +32,12 @@ void main() {
   });
 
   test('partRanges reports the word range with a part index', () async {
-    final readAlong = AiReadAlong();
+    final host = FakeHost();
+    final readAlong = AiReadAlong(host: host);
+    unawaited(readAlong.speak('A big world'));
+    await pumpEventQueue();
     final future = readAlong.partRanges.first;
-    readAlong.onWordRange(2, 5);
+    readAlong.onWordRange(host.id, 2, 5);
     expect(await future, (part: 0, start: 2, end: 5));
   });
 
@@ -61,11 +56,11 @@ void main() {
       await pumpEventQueue();
       expect(host.spoken.map((r) => r.languageTag), ['en-US']);
 
-      readAlong.onDone(); // the first part finished
+      readAlong.onDone(host.id); // the first part finished
       await pumpEventQueue();
       expect(host.spoken.map((r) => r.languageTag), ['en-US', 'ar-SA']);
 
-      readAlong.onDone(); // the second part finished
+      readAlong.onDone(host.id); // the second part finished
       await playing;
     },
   );
@@ -78,7 +73,7 @@ void main() {
       const Words('Hello big world', Script.latin),
     ]);
     await pumpEventQueue();
-    readAlong.onWordRange(6, 9); // the word "big"
+    readAlong.onWordRange(host.id, 6, 9); // the word "big"
 
     await readAlong.pause();
     await playing;
@@ -90,10 +85,10 @@ void main() {
 
     // "world" is at 4..9 inside "big world", so 10..15 in the full text.
     final future = readAlong.partRanges.first;
-    readAlong.onWordRange(4, 9);
+    readAlong.onWordRange(host.id, 4, 9);
     expect(await future, (part: 0, start: 10, end: 15));
 
-    readAlong.onDone();
+    readAlong.onDone(host.id);
     await resumed;
     expect(readAlong.isPaused, isFalse);
   });
@@ -139,7 +134,7 @@ void main() {
       const Words('A long sentence here', Script.latin),
     ]);
     await pumpEventQueue();
-    readAlong.onWordRange(10, 14);
+    readAlong.onWordRange(host.id, 10, 14);
     await readAlong.stop();
     await playing;
 
@@ -157,7 +152,7 @@ void main() {
       const Words('A long sentence here', Script.latin),
     ]);
     await pumpEventQueue();
-    readAlong.onWordRange(12, 20);
+    readAlong.onWordRange(host.id, 12, 20);
     await readAlong.pause();
     await playing;
 
@@ -166,7 +161,7 @@ void main() {
     expect(host.spoken.last.text, 'Hi');
     expect(readAlong.isPaused, isFalse);
 
-    readAlong.onDone();
+    readAlong.onDone(host.id);
     await playing2;
   });
 }

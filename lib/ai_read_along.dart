@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import 'ai_read_along_platform_interface.dart';
 import 'src/messages.g.dart';
+import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
+import 'src/text/long_text_cutter.dart';
+import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
 import 'src/text/sentence_buffer.dart';
 import 'src/text/text_cleaner.dart';
@@ -13,6 +18,7 @@ export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
 export 'src/text/sentence_buffer.dart';
 export 'src/model/voice_map.dart';
+export 'src/model/speech_exception.dart';
 export 'src/model/speech_part.dart';
 export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
@@ -26,9 +32,53 @@ typedef PartRange = ({int part, int start, int end});
 
 class AiReadAlong implements ReadAlongFlutterApi {
   // [host] is only for tests. Normal apps use the default one.
-  AiReadAlong({ReadAlongHostApi? host}) : _host = host ?? ReadAlongHostApi() {
-    // Tell Pigeon: "the phone's calls come to this object".
+  AiReadAlong({ReadAlongHostApi? host}) : _host = host ?? ReadAlongHostApi();
+
+  // The phone has one voice, so one object at a time gets its events.
+  static AiReadAlong? _owner;
+  bool _disposed = false;
+
+  void _takeVoice() {
+    if (_disposed) throw StateError('AiReadAlong was used after dispose()');
+    if (_owner == this) return;
+    final old = _owner;
+    _owner = null; // the old object must not stop the voice after we start
+    if (old != null) {
+      unawaited(old._host.stop());
+      unawaited(old.stop());
+    }
+    _owner = this;
     ReadAlongFlutterApi.setUp(this);
+  }
+
+  // Call this when the screen closes.
+  Future<void> dispose() async {
+    if (_disposed) return;
+    final stopped = stop();
+    _disposed = true;
+    await stopped;
+    if (_owner == this) {
+      _owner = null;
+      ReadAlongFlutterApi.setUp(null);
+    }
+    await Future.wait([
+      _words.close(),
+      _partRanges.close(),
+      _done.close(),
+      _partsChanged.close(),
+    ]);
+  }
+
+  // Ask the phone if it has a voice for this language, for example "ur-PK".
+  Future<bool> isLanguageAvailable(String languageTag) async {
+    try {
+      return await _host.isLanguageAvailable(languageTag);
+    } on PlatformException catch (e, stack) {
+      Error.throwWithStackTrace(
+        SpeechException.fromPlatform(e, languageTag: languageTag),
+        stack,
+      );
+    }
   }
 
   // The "waiter": it calls the Kotlin/Swift "kitchen" through Pigeon.
@@ -36,8 +86,6 @@ class AiReadAlong implements ReadAlongFlutterApi {
   final _words = StreamController<WordRange>.broadcast();
   final _partRanges = StreamController<PartRange>.broadcast();
   final _done = StreamController<void>.broadcast();
-  // Only for us: wakes the play loop. The app does not see it.
-  final _finished = StreamController<void>.broadcast();
   final _partsChanged = StreamController<void>.broadcast();
 
   // What we are playing now.
@@ -73,6 +121,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
   // The app listens to these to highlight the word.
   Stream<WordRange> get wordRanges => _words.stream;
   Stream<PartRange> get partRanges => _partRanges.stream;
+  // Fires ONCE when reading ends: after the last part, after stop, or after
+  // an error. It does not fire after pause.
   Stream<void> get done => _done.stream;
 
   bool get isPaused => _paused;
@@ -85,25 +135,63 @@ class AiReadAlong implements ReadAlongFlutterApi {
   // or the list was cleared. Read `parts` again when you get it.
   Stream<void> get partsChanged => _partsChanged.stream;
 
-  Future<void> speak(String text, {String languageTag = 'en-US'}) {
-    return _host.speak(SpeakRequest(text: text, languageTag: languageTag));
+  // Every request gets its own id, so a late event cannot be mistaken.
+  static int _nextId = 0;
+  int _utterance = -1; // the request that speaks now (-1 = none)
+  String? _languageTag; // its language, for a clear error
+  Completer<void>? _speaking; // completes when that request has ended
+  int? _maxLength; // the longest text the phone accepts in one request
+
+  Future<void> _speakAndWait(String text, String languageTag) {
+    final id = _utterance = ++_nextId;
+    _languageTag = languageTag;
+    final speaking = _speaking = Completer<void>();
+    _host
+        .speak(
+          SpeakRequest(utteranceId: id, text: text, languageTag: languageTag),
+        )
+        .catchError((Object e, StackTrace s) {
+          if (speaking.isCompleted) return;
+          final error = e is PlatformException
+              ? SpeechException.fromPlatform(e, languageTag: languageTag)
+              : e;
+          speaking.completeError(error, s);
+        });
+    return speaking.future;
   }
 
+  // Used by onDone, pause, stop and every new play.
+  void _endUtterance() {
+    _utterance = -1; // late events no longer match
+    final speaking = _speaking;
+    _speaking = null;
+    if (speaking != null && !speaking.isCompleted) speaking.complete();
+  }
+
+  // Speaks one text with one voice. Completes when reading ends
+  // (also after pause and stop). Throws a SpeechException if it cannot speak.
+  Future<void> speak(String text, {String languageTag = 'en-US'}) =>
+      speakParts([Words(text, Script.other, languageTag)]);
+
+  // Stops the voice and forgets the position.
   Future<void> stop() async {
+    final wasReading = _playing || _paused;
     _session++; // an open stream stops reading
     _stopReadingStream();
     _stopped = true;
     _paused = false; // a stopped answer cannot be resumed
     _streaming = false;
-    await _host.stop();
-    // A stopped voice may not send done, so we send it ourselves.
-    _done.add(null);
-    _finished.add(null);
+    _playing = false; // so pause() right after stop() does nothing
+    _endUtterance();
     _notify();
+    // Never stop a voice that belongs to another object.
+    if (_owner == this) await _host.stop();
+    if (wasReading && !_done.isClosed) _done.add(null);
   }
 
   @override
-  void onWordRange(int start, int end) {
+  void onWordRange(int utteranceId, int start, int end) {
+    if (utteranceId != _utterance) return;
     final s = start + _offset;
     final e = end + _offset;
     _lastStart = s;
@@ -112,9 +200,24 @@ class AiReadAlong implements ReadAlongFlutterApi {
   }
 
   @override
-  void onDone() {
-    _done.add(null);
-    _finished.add(null);
+  void onDone(int utteranceId) {
+    if (utteranceId == _utterance) _endUtterance();
+  }
+
+  @override
+  void onError(int utteranceId, String code, String message) {
+    if (utteranceId != _utterance) return;
+    _utterance = -1;
+    final speaking = _speaking;
+    _speaking = null;
+    if (speaking != null && !speaking.isCompleted) {
+      speaking.completeError(
+        SpeechException.fromPlatform(
+          PlatformException(code: code, message: message),
+          languageTag: _languageTag,
+        ),
+      );
+    }
   }
 
   Future<String?> getPlatformVersion() {
@@ -126,8 +229,10 @@ class AiReadAlong implements ReadAlongFlutterApi {
     List<SpeechPart> parts, {
     VoiceMap voiceMap = const VoiceMap(),
   }) {
+    _takeVoice();
     _session++;
     _stopReadingStream();
+    _endUtterance();
     _parts = List.of(parts); // our own list, so we can change it
     _voiceMap = voiceMap;
     _streaming = false;
@@ -144,10 +249,12 @@ class AiReadAlong implements ReadAlongFlutterApi {
     Stream<String> chunks, {
     VoiceMap voiceMap = const VoiceMap(),
   }) async {
+    _takeVoice();
     final mySession = ++_session;
     _stopReadingStream(); // an older stream must stop reading
+    _endUtterance();
     _parts = <SpeechPart>[];
-    _partsChanged.add(null);
+    if (!_partsChanged.isClosed) _partsChanged.add(null);
     _voiceMap = voiceMap;
     _streaming = true;
     final playing = _play(fromPart: 0, fromOffset: 0);
@@ -169,6 +276,13 @@ class AiReadAlong implements ReadAlongFlutterApi {
       },
       cancelOnError: true,
     );
+    // If the voice fails, end the stream and report it at once.
+    playing.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        if (!ended.isCompleted) ended.completeError(error, stack);
+      },
+    );
     _cancelStream = () {
       if (!ended.isCompleted) ended.complete();
       return sub.cancel();
@@ -180,7 +294,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
         if (rest.isNotEmpty) _addSentence(rest);
       }
     } finally {
-      await sub.cancel();
+      // We do not wait here: an AI stream that hangs can take long to close.
+      unawaited(sub.cancel());
       if (_session == mySession) {
         _streaming = false;
         _notify(); // the loop can end when it has spoken everything
@@ -204,7 +319,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (parts.isEmpty) return;
     if (_parts.isNotEmpty) _parts.add(const Pause(TextSplitter.sentencePause));
     _parts.addAll(parts);
-    _partsChanged.add(null);
+    if (!_partsChanged.isClosed) _partsChanged.add(null);
     _notify();
   }
 
@@ -234,15 +349,16 @@ class AiReadAlong implements ReadAlongFlutterApi {
       _resumePart = _currentPart + 1;
       _resumeOffset = 0;
     }
-    await _host.stop();
     // Wake the loop, but do NOT send done: the highlight stays on the word.
-    _finished.add(null);
+    _endUtterance();
     _notify();
+    if (_owner == this) await _host.stop();
   }
 
   // Continues after pause() from the word that was speaking.
   Future<void> resume() {
     if (!_paused) return Future<void>.value();
+    _takeVoice();
     return _play(fromPart: _resumePart, fromOffset: _resumeOffset);
   }
 
@@ -251,6 +367,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _stopped = false;
     _paused = false;
     _playing = true;
+    var ended = false; // true when we read to the end, or failed
     try {
       var i = fromPart;
       while (true) {
@@ -258,7 +375,10 @@ class AiReadAlong implements ReadAlongFlutterApi {
         if (_stopped || myRun != _runId) return;
 
         if (i >= _parts.length) {
-          if (!_streaming) return; // nothing more will come
+          if (!_streaming) {
+            ended = true; // nothing more will come
+            return;
+          }
           // Wait for the next sentence. A pause here continues at part i.
           _currentPart = i - 1;
           _pausedInWords = false;
@@ -268,25 +388,33 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
         _currentPart = i;
         switch (_parts[i]) {
-          case Words(:final text, :final script):
+          case Words(:final text, :final script, :final languageTag):
             _pausedInWords = true;
             final wanted = i == fromPart ? fromOffset : 0;
             // Never start after the end of the text (that would crash).
-            final start = wanted > text.length ? text.length : wanted;
-            _offset = start;
-            _lastStart = start;
-            final finished = _finished.stream.first; // listen BEFORE we speak
-            await speak(
-              text.substring(start),
-              languageTag: _voiceMap.tagFor(script),
-            );
-            await finished;
+            final from = wanted > text.length ? text.length : wanted;
+            _offset = from;
+            _lastStart = from;
+            final max = _maxLength ??= await _host.maxInputLength();
+            final tag = languageTag ?? _voiceMap.tagFor(script);
+            for (final piece in cutLongText(text.substring(from), max)) {
+              if (_stopped || myRun != _runId) return;
+              _offset = from + piece.start;
+              _lastStart = _offset;
+              await _speakAndWait(
+                text.substring(from + piece.start, from + piece.end),
+                tag,
+              );
+            }
           case Pause(:final duration):
             _pausedInWords = false;
             await Future<void>.delayed(duration);
         }
         i++;
       }
+    } catch (_) {
+      ended = true;
+      rethrow;
     } finally {
       // Only the newest loop cleans up.
       if (myRun == _runId) {
@@ -297,6 +425,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
           _offset = 0;
           _lastStart = 0;
         }
+        if (ended && !_done.isClosed) _done.add(null);
       }
     }
   }

@@ -2,7 +2,13 @@ import AVFoundation
 import Flutter
 import UIKit
 
-// The plugin "takes the job" ReadAlongHostApi: it must have speak() and stop().
+// A text to speak that also carries the request id,
+// so every event can say which text it belongs to.
+final class TaggedUtterance: AVSpeechUtterance {
+  var id: Int64 = 0
+}
+
+// The plugin "takes the job" ReadAlongHostApi: it does what Dart asks.
 // It is also the delegate of the speech engine, so iOS tells it which word is spoken.
 public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpeechSynthesizerDelegate {
   private let synthesizer = AVSpeechSynthesizer()
@@ -18,20 +24,54 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
   }
 
   // Dart asks: speak this text.
-  func speak(request: SpeakRequest) throws {
+  func speak(request: SpeakRequest, completion: @escaping (Result<Void, Error>) -> Void) {
+    // Without this check, iOS stays silent and tells nobody.
+    guard let voice = AVSpeechSynthesisVoice(language: request.languageTag) else {
+      completion(
+        .failure(
+          PigeonError(
+            code: "language-not-supported",
+            message: "Cannot speak \(request.languageTag)",
+            details: nil)))
+      return
+    }
     // Let the voice play even when the phone is in silent mode.
     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
     try? AVAudioSession.sharedInstance().setActive(true)
 
-    let utterance = AVSpeechUtterance(string: request.text)
-    utterance.voice = AVSpeechSynthesisVoice(language: request.languageTag)
+    let utterance = TaggedUtterance(string: request.text)
+    utterance.id = request.utteranceId
+    utterance.voice = voice
     synthesizer.stopSpeaking(at: .immediate)
     synthesizer.speak(utterance)
+    completion(.success(()))
+  }
+
+  // Dart asks: is there a voice for this language?
+  func isLanguageAvailable(
+    languageTag: String, completion: @escaping (Result<Bool, Error>) -> Void
+  ) {
+    completion(.success(AVSpeechSynthesisVoice(language: languageTag) != nil))
+  }
+
+  // iOS has no fixed limit. We use the Android number, so both phones cut the same way.
+  func maxInputLength() throws -> Int64 {
+    return 4000
   }
 
   // Dart asks: stop.
   func stop() throws {
     synthesizer.stopSpeaking(at: .immediate)
+  }
+
+  // Sends one event to Dart, on the main thread.
+  private func send(
+    _ utterance: AVSpeechUtterance, _ event: @escaping (ReadAlongFlutterApi, Int64) -> Void
+  ) {
+    guard let id = (utterance as? TaggedUtterance)?.id else { return }
+    DispatchQueue.main.async {
+      if let api = self.flutterApi { event(api, id) }
+    }
   }
 
   // iOS calls this for every word it is about to speak.
@@ -42,18 +82,27 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
   ) {
     let start = Int64(characterRange.location)
     let end = Int64(characterRange.location + characterRange.length)
-    Task { @MainActor in
-      _ = try? await self.flutterApi?.onWordRange(start: start, end: end)
+    send(utterance) { api, id in
+      api.onWordRange(utteranceId: id, start: start, end: end) { _ in }
     }
   }
 
   // iOS calls this when the whole text is finished.
   public func speechSynthesizer(
-    _ synthesizer: AVSpeechSynthesizer,
-    didFinish utterance: AVSpeechUtterance
+    _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
   ) {
-    Task { @MainActor in
-      _ = try? await self.flutterApi?.onDone()
+    send(utterance) { api, id in api.onDone(utteranceId: id) { _ in } }
+  }
+
+  // After our own stop, Dart ignores this id. So this error reaches
+  // the app only when iOS itself stopped the voice.
+  public func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
+  ) {
+    send(utterance) { api, id in
+      api.onError(utteranceId: id, code: "synthesis-failed", message: "iOS stopped the voice") {
+        _ in
+      }
     }
   }
 }

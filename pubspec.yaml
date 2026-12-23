@@ -5,8 +5,8 @@ repository: https://github.com/MuhammadSaqibHanif/ai_read_along
 issue_tracker: https://github.com/MuhammadSaqibHanif/ai_read_along/issues
 
 environment:
-  sdk: ^3.13.5
-  flutter: '>=3.3.0'
+  sdk: ^3.5.0
+  flutter: '>=3.24.0'
 
 dependencies:
   flutter:
@@ -18,7 +18,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  pigeon: ^31.1.0
+  pigeon: ^26.3.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

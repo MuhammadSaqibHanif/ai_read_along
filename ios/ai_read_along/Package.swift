@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "ai_read_along",
     platforms: [
-        .iOS("15.0")
+        .iOS("13.0")
     ],
     products: [
         .library(name: "ai-read-along", targets: ["ai_read_along"])

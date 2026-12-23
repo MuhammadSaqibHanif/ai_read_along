@@ -5,7 +5,7 @@ on:                           # WHEN to run
   pull_request:               # every pull request
 
 jobs:
-  checks:                     # one job, called "checks"
+  checks:                     # format, analyze and test on the newest Flutter
     runs-on: ubuntu-latest    # GitHub gives a free Linux computer
     steps:
       - uses: actions/checkout@v4          # 1. download my code
@@ -18,3 +18,70 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .   # 4. fail if code is not formatted
       - run: flutter analyze               # 5. find bugs and style problems
       - run: flutter test                  # 6. run my unit tests
+
+  oldest-flutter:             # the same tests on the oldest Flutter we support
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: stable
+          cache: true
+      # Pigeon and the newest lints need a newer Dart. Only I need them, not the
+      # apps that use this package, so we take them out for this test.
+      - run: |
+          sed -i '/^  pigeon:/d; s/flutter_lints:.*/flutter_lints: any/' pubspec.yaml
+      - run: flutter pub get --no-example
+      - run: flutter analyze lib test
+      - run: flutter test
+
+  android:                    # can a new app with this package build for Android?
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false        # if one version fails, still finish the other
+      matrix:
+        flutter: ['3.24.0', '3.47.7']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ai_read_along
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter }}
+          channel: stable
+          cache: true
+      - run: flutter create --platforms=android my_app
+      - run: |
+          flutter pub add ai_read_along --path ../ai_read_along
+          flutter build apk --debug
+        working-directory: my_app
+
+  ios:                        # can a new app with this package build for iOS?
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flutter: '3.24.0'
+            os: macos-15      # the old Flutter needs an older Xcode
+          - flutter: '3.47.7'
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ai_read_along
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter }}
+          channel: stable
+          cache: true
+      - run: flutter create --platforms=ios my_app
+      - run: |
+          flutter pub add ai_read_along --path ../ai_read_along
+          flutter build ios --simulator --debug
+        working-directory: my_app
