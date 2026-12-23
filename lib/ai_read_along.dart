@@ -1,7 +1,8 @@
 /// Speaks text and streamed AI answers, and reports every spoken word,
 /// so your app can highlight it.
 ///
-/// Start with [AiReadAlong].
+/// Start with [AiReadAlong] for the voice and [ReadAlongText] for the text on
+/// the screen.
 library;
 
 import 'dart:async';
@@ -44,10 +45,12 @@ typedef PartRange = ({int part, int start, int end});
 ///
 /// ```dart
 /// final readAlong = AiReadAlong();
-/// readAlong.wordRanges.listen((r) => print('${r.start} to ${r.end}'));
-/// await readAlong.speak('Hello world', languageTag: 'en-US');
+/// await readAlong.speakMarkdown('Hello **world**');
 /// ```
 ///
+/// Use [ReadAlongText] to show the text with the highlight.
+///
+/// * [speakMarkdown] reads a normal text or a Markdown text.
 /// * [speak] reads one text with one voice.
 /// * [speakParts] reads a list of parts, each with its own voice.
 /// * [speakStream] reads an AI answer while it is still arriving.

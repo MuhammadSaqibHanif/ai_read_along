@@ -1,3 +1,21 @@
+## 0.6.0
+
+**New**
+
+* `ReadAlongText`: a ready widget. It highlights the spoken word and its sentence, scrolls with the voice, and starts to read from the word that the user taps. It works with dark mode, large text, and text from right to left.
+* `speakMarkdown(text)`: cleans a text, cuts it into sentences and reads it. `AiReadAlong.partsOf(text)` gives you the same parts.
+* `speed`: from 0.5 to 2.0. You can change it while the voice reads. On iOS the values are measured, so 1.5 is close to 1.5 times faster.
+* `VoiceMap(skip: {Script.arabic})`: shows a writing system but does not read it, for example Quran verses.
+* `speakFrom(part, offset: ...)`: jumps to another place. `speakParts` can also start later, with `startPart` and `startOffset`.
+* `currentPart`, `currentWord` and `partStarts`: know what is read now, also on phones that do not report single words.
+* `Words.textBefore`: the spaces and new lines in front of a part, so you can draw the text as it was.
+
+**Changed**
+
+* `partsChanged` now also fires when `speakParts` starts a new text.
+* `speakStream` makes a longer pause between two paragraphs than between two sentences.
+* Two `Words` or two `Pause` parts with the same values are now equal.
+
 ## 0.5.0
 
 This version works with Flutter 3.24 and newer. Version 0.4.0 needed Flutter 3.47.
