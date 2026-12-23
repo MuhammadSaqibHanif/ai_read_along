@@ -39,15 +39,26 @@ class _DemoPageState extends State<DemoPage> {
     super.dispose();
   }
 
+  // Off = the Arabic text is shown, but the voice does not read it.
+  bool _readArabic = true;
+  VoiceMap get _voiceMap => VoiceMap(skip: {if (!_readArabic) Script.arabic});
+
   Future<void> _speak() {
     FocusScope.of(context).unfocus(); // close the keyboard
-    return _showError(_readAlong.speakMarkdown(_controller.text));
+    return _showError(
+      _readAlong.speakMarkdown(_controller.text, voiceMap: _voiceMap),
+    );
   }
 
   Future<void> _speakStream() {
     FocusScope.of(context).unfocus();
     // The package speaks each sentence as soon as it is complete.
-    return _showError(_readAlong.speakStream(_fakeAiAnswer(_controller.text)));
+    return _showError(
+      _readAlong.speakStream(
+        _fakeAiAnswer(_controller.text),
+        voiceMap: _voiceMap,
+      ),
+    );
   }
 
   // If the phone has no voice for the language, tell the user.
@@ -99,10 +110,17 @@ class _DemoPageState extends State<DemoPage> {
                 labelText: 'AI answer (Markdown)',
               ),
             ),
-            const SizedBox(height: 24),
+            SwitchListTile(
+              title: const Text('Read Arabic aloud'),
+              contentPadding: EdgeInsets.zero,
+              value: _readArabic,
+              onChanged: (value) => setState(() => _readArabic = value),
+            ),
+            const SizedBox(height: 8),
             // Shows what the voice reads, and highlights the spoken word.
             ReadAlongText(
               readAlong: _readAlong,
+              voiceMap: _voiceMap,
               style: Theme.of(context).textTheme.titleLarge,
               onError: _showMessage,
             ),

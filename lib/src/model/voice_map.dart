@@ -11,6 +11,7 @@ class VoiceMap {
     this.latin = 'en-US',
     this.arabic = 'ar-SA',
     this.other = 'en-US',
+    this.skip = const {},
   });
 
   /// The voice for Latin letters.
@@ -21,6 +22,19 @@ class VoiceMap {
 
   /// The voice for everything else.
   final String other;
+
+  /// The scripts that the voice does not read. The text is still shown.
+  ///
+  /// For example, a phone voice should not read Quran verses:
+  ///
+  /// ```dart
+  /// const VoiceMap(skip: {Script.arabic})
+  /// ```
+  ///
+  /// Urdu has Arabic letters too, so this also skips Urdu. To read an Urdu
+  /// part, give it its own language: `Words(text, Script.arabic, 'ur-PK')`.
+  /// A part with its own language is always read.
+  final Set<Script> skip;
 
   /// The language tag for [script].
   // Switch over an enum: Dart checks that every Script has a case.

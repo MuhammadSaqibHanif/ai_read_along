@@ -511,6 +511,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _paused = false;
     _playing = true;
     var ended = false; // true when we read to the end, or failed
+    var onlySkipped = false; // true if we only skipped since the last pause
     try {
       var i = fromPart;
       while (true) {
@@ -531,7 +532,14 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
         _currentPart = i;
         switch (_parts[i]) {
+          case Words(:final script, languageTag: null)
+              when _voiceMap.skip.contains(script):
+            // Do not read this script. If we already read something since the
+            // last pause, the next pause is still needed.
+            onlySkipped =
+                i == fromPart || _parts[i - 1] is Pause || onlySkipped;
           case Words(:final text, :final script, :final languageTag):
+            onlySkipped = false;
             _pausedInWords = true;
             _readingPart = i;
             _currentWord = null;
@@ -553,8 +561,12 @@ class AiReadAlong implements ReadAlongFlutterApi {
               );
             }
           case Pause(:final duration):
-            _pausedInWords = false;
-            await Future<void>.delayed(duration);
+            // A skipped sentence must not leave two pauses in a row.
+            if (!onlySkipped) {
+              _pausedInWords = false;
+              await Future<void>.delayed(duration);
+            }
+            onlySkipped = false;
         }
         i++;
       }
