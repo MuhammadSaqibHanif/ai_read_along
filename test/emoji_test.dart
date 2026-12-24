@@ -36,14 +36,37 @@ void main() {
     });
   }
 
-  test('pause on the second half continues with the whole emoji', () async {
+  test('the voice gets spaces for an emoji, so positions stay right', () async {
+    unawaited(readAlong.speak(text));
+    await pumpEventQueue();
+    expect(host.texts.single, 'A smile    and more.');
+    // A phone that counts letters (not Dart places) now sends the same number.
+    final spoken = host.texts.single;
+    expect(spoken.runes.length, spoken.length);
+    expect(spoken.indexOf('and'), text.indexOf('and'));
+  });
+
+  test('pause on an emoji continues after it', () async {
     unawaited(readAlong.speak(text));
     await pumpEventQueue();
     readAlong.onWordRange(host.id, 9, 10);
     await readAlong.pause();
     unawaited(readAlong.resume());
     await pumpEventQueue();
-    expect(host.texts.last, '😀 and more.');
+    expect(host.texts.last.trim(), 'and more.');
+    readAlong.onWordRange(host.id, 3, 6);
+    expect(readAlong.currentWord, (part: 0, start: 11, end: 14));
+  });
+
+  test('a text with only emojis is not sent to the phone', () async {
+    await readAlong.speak('🎉🎉');
+    expect(host.spoken, isEmpty);
+
+    final reading = readAlong.speakMarkdown('🎉\n\nWe did it.');
+    await Future<void>.delayed(const Duration(seconds: 1)); // the pause
+    expect(host.texts, ['We did it.']);
+    readAlong.onDone(host.id);
+    await reading;
   });
 
   test('positions stay right after resume', () async {

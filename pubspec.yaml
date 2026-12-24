@@ -1,6 +1,6 @@
 name: ai_read_along
 description: "Text to speech with word-by-word highlight. A ready widget reads text and streamed AI answers aloud, scrolls with the voice and starts from the word you tap."
-version: 0.6.1
+version: 0.7.0
 repository: https://github.com/MuhammadSaqibHanif/ai_read_along
 issue_tracker: https://github.com/MuhammadSaqibHanif/ai_read_along/issues
 topics:

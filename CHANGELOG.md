@@ -1,8 +1,12 @@
-## 0.6.1
+## 0.7.0
 
 **Fixed**
 
-* Some Android voices report half of an emoji as a word. Then the text on the screen changed to `�` while the voice read it. Now the highlight, `pause` and `resume` always use the whole emoji.
+* Android: after an emoji, the highlight was on the wrong letters, and the text on the screen could change to `�`. Some Android voices count letters in a different way than Dart.
+
+**Changed**
+
+* Emojis are shown, but the voice does not read them.
 
 ## 0.6.0
 

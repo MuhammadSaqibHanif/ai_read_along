@@ -14,6 +14,7 @@ import 'src/messages.g.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
+import 'src/text/emoji_hider.dart';
 import 'src/text/long_text_cutter.dart';
 import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
@@ -302,7 +303,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (utteranceId != _utterance) return;
     var s = start + _offset;
     var e = end + _offset;
-    // Some Android voices cut an emoji in two. Always take the whole emoji.
+    // Never give half an emoji to the app: it breaks the text on the screen.
     if (_insideEmoji(s)) s--;
     if (_insideEmoji(e)) e++;
     _lastStart = s;
@@ -613,10 +614,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
                 if (_stopped || myRun != _runId) return;
                 _offset = from + piece.start;
                 _lastStart = _offset;
-                await _speakAndWait(
+                final spoken = hideEmojis(
                   text.substring(from + piece.start, from + piece.end),
-                  tag,
                 );
+                if (spoken.trim().isEmpty) continue; // only emojis
+                await _speakAndWait(spoken, tag);
                 if (_speakAgain) break; // the speed has changed
               }
               if (_stopped || myRun != _runId) return;

@@ -1,8 +1,13 @@
 name: CI                      # the name you see in the GitHub "Actions" tab
 
 on:                           # WHEN to run
-  push:                       # every push
+  push:                       # every push to main (not again for a version tag)
+    branches: [main]
   pull_request:               # every pull request
+
+concurrency:                  # a new push stops the old run that is not finished
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:                     # format, analyze and test on the newest Flutter
