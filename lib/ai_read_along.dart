@@ -300,12 +300,23 @@ class AiReadAlong implements ReadAlongFlutterApi {
   @visibleForTesting
   void onWordRange(int utteranceId, int start, int end) {
     if (utteranceId != _utterance) return;
-    final s = start + _offset;
-    final e = end + _offset;
+    var s = start + _offset;
+    var e = end + _offset;
+    // Some Android voices cut an emoji in two. Always take the whole emoji.
+    if (_insideEmoji(s)) s--;
+    if (_insideEmoji(e)) e++;
     _lastStart = s;
     _words.add((start: s, end: e));
     final word = _currentWord = (part: _currentPart, start: s, end: e);
     _partRanges.add(word);
+  }
+
+  // Dart saves an emoji as two halves. True if [index] is between them.
+  bool _insideEmoji(int index) {
+    final part = _parts[_currentPart];
+    if (part is! Words || index <= 0 || index >= part.text.length) return false;
+    return (part.text.codeUnitAt(index - 1) & 0xFC00) == 0xD800 &&
+        (part.text.codeUnitAt(index) & 0xFC00) == 0xDC00;
   }
 
   /// The phone calls this when a text is finished. Do not call it yourself.

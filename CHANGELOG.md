@@ -1,3 +1,9 @@
+## 0.6.1
+
+**Fixed**
+
+* Some Android voices report half of an emoji as a word. Then the text on the screen changed to `�` while the voice read it. Now the highlight, `pause` and `resume` always use the whole emoji.
+
 ## 0.6.0
 
 **New**
