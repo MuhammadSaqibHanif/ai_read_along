@@ -18,6 +18,7 @@ import 'src/model/voice_map.dart';
 import 'src/text/emoji_hider.dart';
 import 'src/text/letter_count.dart';
 import 'src/text/long_text_cutter.dart';
+import 'src/text/markdown_cleaner.dart';
 import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
 import 'src/text/sentence_buffer.dart';
@@ -230,6 +231,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   Completer<void>? _wake; // the play loop waits here for the next sentence
   Future<void> Function()? _cancelStream; // ends the open stream
   String _gap = ''; // spaces and new lines before the next sentence
+  var _cleaner = MarkdownCleaner(); // remembers an open code block
   LetterCount _letters = const LetterCount(); // is it Japanese or Chinese?
 
   // Pause remembers where to continue.
@@ -590,6 +592,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _voiceMap = voiceMap;
     _streaming = true;
     _gap = '';
+    _cleaner = MarkdownCleaner();
     _letters = const LetterCount();
     final playing = _jump(0, 0);
 
@@ -648,7 +651,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   void _addSentence(String raw) {
     final left = raw.trimLeft();
     _gap += raw.substring(0, raw.length - left.length);
-    final text = const TextCleaner().clean(left);
+    final text = _cleaner.add(raw);
     // Look at the whole answer so far: one sentence can be too short to know.
     _letters += LetterCount.of(text);
     final parts =

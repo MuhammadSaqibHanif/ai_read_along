@@ -14,6 +14,8 @@
 
 **Fixed**
 
+* Markdown: `5 * 3` and `file_name` keep their signs. Pictures, tables, quotes, tasks, `~~old~~`, `_word_`, rulers, footnotes and numbered links are clean now. Code stays as it is.
+* `speakStream` cleans an answer like `speakMarkdown` does, also when a code block or a table arrives in many pieces.
 * The signs `×` and `÷` no longer change the voice.
 * Android: when a voice is not downloaded, you now get `voiceNotInstalled`, not `synthesisFailed`.
 * `ReadAlongText` no longer needs Material, so it works with every design and with the newest Flutter. It looks at the color of the text to choose the highlight for light or dark.
@@ -21,6 +23,7 @@
 
 **Changed**
 
+* A web address is shortened to the name of the site: `https://dart.dev/guides` is "dart.dev", on the screen and for the voice.
 * Emojis are shown, but the voice does not read them.
 * `Script` has 15 new values. If your code has a `switch` over `Script`, add a `_` case.
 * A text in one of the new writing systems now needs a voice for it. If the voice is missing, you get a `SpeechException`, as with Arabic before.

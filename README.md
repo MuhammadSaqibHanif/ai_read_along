@@ -19,7 +19,8 @@ readAlong.speakMarkdown(text); // reads it aloud
 - **A ready widget:** it highlights the word and the sentence, scrolls with the
   voice, and starts to read from the word that the user taps.
 - **Streamed AI answers:** each sentence is spoken as soon as it is complete.
-- **Clean speech:** Markdown symbols are removed, so nobody hears "star star".
+- **Clean speech:** Markdown symbols, tables and long web addresses are cleaned, so
+  nobody hears "star star".
 - **A voice per language:** English, Arabic, Hindi or Chinese in one text get their own
   voices. It knows 17 writing systems.
 - **Speed, pause and resume:** the voice continues from the same word.

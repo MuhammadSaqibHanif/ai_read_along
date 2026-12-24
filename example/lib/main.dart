@@ -29,6 +29,9 @@ class _DemoPageState extends State<DemoPage> {
         'Small steps are better than big plans. Write a little code every '
         'day, and fix one thing at a time. After a month, look back at your '
         'first app. You will be surprised.\n\n'
+        '| Day | Minutes |\n|---|---|\n| Monday | 5 * 3 |\n'
+        '| Friday | ~~10~~ 20 |\n\n'
+        '> Read more at https://docs.flutter.dev/get-started\n\n'
         'That is all for today. Have fun!',
   );
 
