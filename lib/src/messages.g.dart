@@ -107,6 +107,19 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
+/// Can the phone speak a language now?
+enum VoiceStatus {
+  /// The voice is on the phone.
+  ready,
+
+  /// The phone knows this language, but its voice is not downloaded yet.
+  /// Android only. With internet, some phones can already read the text.
+  needsDownload,
+
+  /// The phone has no voice for this language.
+  notSupported,
+}
+
 class SpeakRequest {
   SpeakRequest({
     required this.utteranceId,
@@ -166,6 +179,77 @@ class SpeakRequest {
   int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
 }
 
+class VoiceData {
+  VoiceData({
+    required this.id,
+    required this.name,
+    required this.languageTag,
+    required this.quality,
+    required this.needsInternet,
+    required this.isInstalled,
+  });
+
+  String id;
+
+  String name;
+
+  String languageTag;
+
+  int quality;
+
+  bool needsInternet;
+
+  bool isInstalled;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      name,
+      languageTag,
+      quality,
+      needsInternet,
+      isInstalled,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static VoiceData decode(Object result) {
+    result as List<Object?>;
+    return VoiceData(
+      id: result[0]! as String,
+      name: result[1]! as String,
+      languageTag: result[2]! as String,
+      quality: result[3]! as int,
+      needsInternet: result[4]! as bool,
+      isInstalled: result[5]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! VoiceData || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) &&
+        _deepEquals(name, other.name) &&
+        _deepEquals(languageTag, other.languageTag) &&
+        _deepEquals(quality, other.quality) &&
+        _deepEquals(needsInternet, other.needsInternet) &&
+        _deepEquals(isInstalled, other.isInstalled);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -173,8 +257,14 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is SpeakRequest) {
+    } else if (value is VoiceStatus) {
       buffer.putUint8(129);
+      writeValue(buffer, value.index);
+    } else if (value is SpeakRequest) {
+      buffer.putUint8(130);
+      writeValue(buffer, value.encode());
+    } else if (value is VoiceData) {
+      buffer.putUint8(131);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -185,7 +275,12 @@ class _PigeonCodec extends StandardMessageCodec {
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
       case 129:
+        final value = readValue(buffer) as int?;
+        return value == null ? null : VoiceStatus.values[value];
+      case 130:
         return SpeakRequest.decode(readValue(buffer)!);
+      case 131:
+        return VoiceData.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -236,6 +331,64 @@ class ReadAlongHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture =
         pigeonVar_channel.send(<Object?>[languageTag]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  Future<VoiceStatus> voiceStatus(String languageTag) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.voiceStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture =
+        pigeonVar_channel.send(<Object?>[languageTag]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as VoiceStatus;
+  }
+
+  Future<List<VoiceData>> voices() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.voices$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<VoiceData>();
+  }
+
+  Future<bool> openVoiceDownload() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.openVoiceDownload$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(

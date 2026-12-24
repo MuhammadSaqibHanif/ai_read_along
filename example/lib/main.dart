@@ -81,8 +81,17 @@ class _DemoPageState extends State<DemoPage> {
         'This phone has no voice for ${e.languageTag}.',
       _ => 'The voice does not work: ${e.message}',
     };
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: e.error == SpeechError.voiceNotInstalled
+            ? SnackBarAction(
+                label: 'Download',
+                onPressed: _readAlong.openVoiceDownload,
+              )
+            : null,
+      ),
+    );
   }
 
   // Pretends to be an AI: sends the text word by word, slowly.

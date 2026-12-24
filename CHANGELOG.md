@@ -1,5 +1,11 @@
 ## 0.7.0
 
+**New**
+
+* `voiceStatus(languageTag)`: is the voice ready, does it need a download, or is it not supported?
+* `openVoiceDownload()`: opens the download screen on Android.
+* `voices()`: the list of voices on the phone, with quality and "needs internet".
+
 **Fixed**
 
 * Android: after an emoji, the highlight was on the wrong letters, and the text on the screen could change to `�`. Some Android voices count letters in a different way than Dart.

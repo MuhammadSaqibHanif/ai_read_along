@@ -27,6 +27,37 @@ class SpeakRequest {
   double speed; // 1.0 = normal
 }
 
+/// Can the phone speak a language now?
+enum VoiceStatus {
+  /// The voice is on the phone.
+  ready,
+
+  /// The phone knows this language, but its voice is not downloaded yet.
+  /// Android only. With internet, some phones can already read the text.
+  needsDownload,
+
+  /// The phone has no voice for this language.
+  notSupported,
+}
+
+// One voice of the phone. The app gets it as a PhoneVoice.
+class VoiceData {
+  VoiceData({
+    required this.id,
+    required this.name,
+    required this.languageTag,
+    required this.quality,
+    required this.needsInternet,
+    required this.isInstalled,
+  });
+  String id;
+  String name;
+  String languageTag;
+  int quality; // 100 (very low) to 500 (very high), like on Android
+  bool needsInternet;
+  bool isInstalled;
+}
+
 // Dart calls the phone (Kotlin/Swift).
 // "@async" = the phone may answer later, and it can answer with an error.
 @HostApi()
@@ -35,6 +66,12 @@ abstract class ReadAlongHostApi {
   void speak(SpeakRequest request);
   @async
   bool isLanguageAvailable(String languageTag);
+  @async
+  VoiceStatus voiceStatus(String languageTag);
+  @async
+  List<VoiceData> voices();
+  @async
+  bool openVoiceDownload();
   int maxInputLength();
   void stop();
 }

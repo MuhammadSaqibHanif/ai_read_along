@@ -81,6 +81,33 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
     completion(.success(AVSpeechSynthesisVoice(language: languageTag) != nil))
   }
 
+  // iOS shows only the voices that are on the phone, so nothing "needs a download".
+  func voiceStatus(
+    languageTag: String, completion: @escaping (Result<VoiceStatus, Error>) -> Void
+  ) {
+    let voice = AVSpeechSynthesisVoice(language: languageTag)
+    completion(.success(voice == nil ? .notSupported : .ready))
+  }
+
+  func voices(completion: @escaping (Result<[VoiceData], Error>) -> Void) {
+    let list = AVSpeechSynthesisVoice.speechVoices().map { voice in
+      VoiceData(
+        id: voice.identifier,
+        name: voice.name,
+        languageTag: voice.language,
+        // iOS: 1 = default, 2 = enhanced, 3 = premium. Android: 300, 400, 500.
+        quality: Int64(200 + voice.quality.rawValue * 100),
+        needsInternet: false,
+        isInstalled: true)
+    }
+    completion(.success(list))
+  }
+
+  // Apple does not let an app open the voice settings.
+  func openVoiceDownload(completion: @escaping (Result<Bool, Error>) -> Void) {
+    completion(.success(false))
+  }
+
   // iOS has no fixed limit. We use the Android number, so both phones cut the same way.
   func maxInputLength() throws -> Int64 {
     return 4000

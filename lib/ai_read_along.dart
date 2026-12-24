@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'src/messages.g.dart';
+import 'src/model/phone_voice.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
@@ -25,6 +26,8 @@ import 'src/text/text_splitter.dart';
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
 export 'src/text/sentence_buffer.dart';
+export 'src/messages.g.dart' show VoiceStatus;
+export 'src/model/phone_voice.dart';
 export 'src/model/voice_map.dart';
 export 'src/model/speech_exception.dart';
 export 'src/model/speech_part.dart';
@@ -104,12 +107,70 @@ class AiReadAlong implements ReadAlongFlutterApi {
     ]);
   }
 
-  /// Asks the phone if it has a voice for [languageTag], for example `ur-PK`.
+  /// Asks the phone if it knows [languageTag], for example `ur-PK`.
+  ///
+  /// Some Android phones say yes before the voice is downloaded. To be sure,
+  /// use [voiceStatus].
   ///
   /// Throws a [SpeechException] if the phone has no speech engine.
-  Future<bool> isLanguageAvailable(String languageTag) async {
+  Future<bool> isLanguageAvailable(String languageTag) =>
+      _ask(() => _host.isLanguageAvailable(languageTag), languageTag);
+
+  /// Asks the phone if the voice for [languageTag] is ready to speak.
+  ///
+  /// ```dart
+  /// switch (await readAlong.voiceStatus('ur-PK')) {
+  ///   case VoiceStatus.ready:
+  ///     await readAlong.speak(text, languageTag: 'ur-PK');
+  ///   case VoiceStatus.needsDownload:
+  ///     await readAlong.openVoiceDownload();
+  ///   case VoiceStatus.notSupported:
+  ///     showMessage('This phone has no Urdu voice.');
+  /// }
+  /// ```
+  ///
+  /// Throws a [SpeechException] if the phone has no speech engine.
+  Future<VoiceStatus> voiceStatus(String languageTag) =>
+      _ask(() => _host.voiceStatus(languageTag), languageTag);
+
+  /// All voices of the phone, also the ones that are not downloaded yet.
+  ///
+  /// With [language], for example `ur`, you get only the voices for it.
+  /// The list can be empty: some speech engines do not share it.
+  ///
+  /// Throws a [SpeechException] if the phone has no speech engine.
+  Future<List<PhoneVoice>> voices({String? language}) async {
+    final all = await _ask(_host.voices, language);
+    final wanted = language?.toLowerCase();
+    return [
+      for (final v in all)
+        if (wanted == null ||
+            v.languageTag.toLowerCase() == wanted ||
+            v.languageTag.toLowerCase().startsWith('$wanted-'))
+          PhoneVoice(
+            id: v.id,
+            name: v.name,
+            languageTag: v.languageTag,
+            quality: v.quality,
+            needsInternet: v.needsInternet,
+            isInstalled: v.isInstalled,
+          ),
+    ];
+  }
+
+  /// Opens the screen where the user can download voices. Android only.
+  ///
+  /// Returns false if there is no such screen, and always on iOS. Then tell
+  /// the user what to do. The phone does not say if the user downloaded a
+  /// voice, so ask [voiceStatus] again when the app is back on the screen.
+  ///
+  /// Throws a [SpeechException] if the phone has no speech engine.
+  Future<bool> openVoiceDownload() => _ask(_host.openVoiceDownload, null);
+
+  // Asks the phone, and turns its error into a SpeechException.
+  Future<T> _ask<T>(Future<T> Function() question, String? languageTag) async {
     try {
-      return await _host.isLanguageAvailable(languageTag);
+      return await question();
     } on PlatformException catch (e, stack) {
       Error.throwWithStackTrace(
         SpeechException.fromPlatform(e, languageTag: languageTag),

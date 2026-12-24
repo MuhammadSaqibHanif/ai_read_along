@@ -31,6 +31,36 @@ class FakeHost extends ReadAlongHostApi {
     return languageTag != 'ur-PK'; // like an iPhone: no Urdu voice
   }
 
+  VoiceStatus status = VoiceStatus.ready;
+
+  @override
+  Future<VoiceStatus> voiceStatus(String languageTag) async {
+    final code = failWith;
+    if (code != null) throw PlatformException(code: code);
+    return status;
+  }
+
+  @override
+  Future<List<VoiceData>> voices() async => [
+        for (final (id, tag, internet, installed) in [
+          ('ur-local', 'ur-PK', false, false),
+          ('ur-network', 'ur-PK', true, true),
+          ('urdu-like', 'urx', false, true), // another language
+          ('en-local', 'en-US', false, true),
+        ])
+          VoiceData(
+            id: id,
+            name: id,
+            languageTag: tag,
+            quality: 300,
+            needsInternet: internet,
+            isInstalled: installed,
+          ),
+      ];
+
+  @override
+  Future<bool> openVoiceDownload() async => false; // like an iPhone
+
   List<String> get texts => spoken.map((r) => r.text).toList();
 
   // The number of the last request. Events must bring it back.

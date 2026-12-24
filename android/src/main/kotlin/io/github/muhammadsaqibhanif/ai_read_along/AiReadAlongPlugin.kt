@@ -1,15 +1,24 @@
 package io.github.muhammadsaqibhanif.ai_read_along
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import java.util.Locale
 
 // The plugin "takes the job" ReadAlongHostApi: it does what Dart asks.
-class AiReadAlongPlugin : FlutterPlugin, ReadAlongHostApi {
+// ActivityAware = Flutter gives us the screen, so we can open the settings.
+class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
     private var tts: TextToSpeech? = null
+
+    // The screen of the app. null = the app has no screen now.
+    private var activity: Activity? = null
 
     // Android needs a moment to start the voice engine. null = still starting.
     private var engineStatus: Int? = null
@@ -128,6 +137,86 @@ class AiReadAlongPlugin : FlutterPlugin, ReadAlongHostApi {
     ) = whenReady(callback) { engine ->
         val support = engine.isLanguageAvailable(Locale.forLanguageTag(languageTag))
         callback(Result.success(support >= TextToSpeech.LANG_AVAILABLE))
+    }
+
+    // isLanguageAvailable can say "yes" before the voice is on the phone.
+    // So we also look at the list of voices.
+    override fun voiceStatus(
+        languageTag: String,
+        callback: (Result<VoiceStatus>) -> Unit,
+    ) = whenReady(callback) { engine ->
+        val locale = Locale.forLanguageTag(languageTag)
+        val support = engine.isLanguageAvailable(locale)
+        val status = when {
+            support == TextToSpeech.LANG_MISSING_DATA -> VoiceStatus.NEEDS_DOWNLOAD
+            support < TextToSpeech.LANG_AVAILABLE -> VoiceStatus.NOT_SUPPORTED
+            isDownloadMissing(voicesOf(engine), locale) -> VoiceStatus.NEEDS_DOWNLOAD
+            else -> VoiceStatus.READY
+        }
+        callback(Result.success(status))
+    }
+
+    // True if this language has offline voices, but none is downloaded.
+    private fun isDownloadMissing(all: List<Voice>, locale: Locale): Boolean {
+        val language = all.filter { it.locale.language == locale.language }
+        // For "en-GB" look at the British voices, if there are any.
+        val country = language.filter { it.locale.country == locale.country }
+        val offline = country.ifEmpty { language }
+            .filter { !it.isNetworkConnectionRequired }
+        return offline.isNotEmpty() && offline.none { isInstalled(it) }
+    }
+
+    private fun isInstalled(voice: Voice) =
+        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
+
+    // Some speech engines return null or crash here. Then the list is empty.
+    private fun voicesOf(engine: TextToSpeech): List<Voice> =
+        runCatching { engine.voices?.filterNotNull() }.getOrNull().orEmpty()
+
+    override fun voices(callback: (Result<List<VoiceData>>) -> Unit) =
+        whenReady(callback) { engine ->
+            val list = voicesOf(engine).map {
+                VoiceData(
+                    id = it.name,
+                    name = it.name,
+                    languageTag = it.locale.toLanguageTag(),
+                    quality = it.quality.toLong(),
+                    needsInternet = it.isNetworkConnectionRequired,
+                    isInstalled = isInstalled(it),
+                )
+            }
+            callback(Result.success(list))
+        }
+
+    // Opens the voice list of the speech engine, or else the phone settings.
+    override fun openVoiceDownload(callback: (Result<Boolean>) -> Unit) =
+        whenReady(callback) { engine ->
+            val download = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                .setPackage(engine.defaultEngine)
+            val settings = Intent("com.android.settings.TTS_SETTINGS")
+            callback(Result.success(open(download) || open(settings)))
+        }
+
+    // False if this phone does not have the screen, or does not let us open it.
+    private fun open(intent: Intent): Boolean {
+        val screen = activity ?: return false
+        return runCatching { screen.startActivity(intent) }.isSuccess
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() {
+        activity = null
+    }
+
+    override fun onDetachedFromActivity() {
+        activity = null
     }
 
     override fun maxInputLength(): Long = TextToSpeech.getMaxSpeechInputLength().toLong()

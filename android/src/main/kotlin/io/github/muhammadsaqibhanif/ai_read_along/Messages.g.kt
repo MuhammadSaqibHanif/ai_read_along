@@ -195,6 +195,25 @@ class FlutterError (
   val details: Any? = null
 ) : RuntimeException()
 
+/** Can the phone speak a language now? */
+enum class VoiceStatus(val raw: Int) {
+  /** The voice is on the phone. */
+  READY(0),
+  /**
+   * The phone knows this language, but its voice is not downloaded yet.
+   * Android only. With internet, some phones can already read the text.
+   */
+  NEEDS_DOWNLOAD(1),
+  /** The phone has no voice for this language. */
+  NOT_SUPPORTED(2);
+
+  companion object {
+    fun ofRaw(raw: Int): VoiceStatus? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class SpeakRequest (
   val utteranceId: Long,
@@ -240,12 +259,76 @@ data class SpeakRequest (
     return result
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class VoiceData (
+  val id: String,
+  val name: String,
+  val languageTag: String,
+  val quality: Long,
+  val needsInternet: Boolean,
+  val isInstalled: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): VoiceData {
+      val id = pigeonVar_list[0] as String
+      val name = pigeonVar_list[1] as String
+      val languageTag = pigeonVar_list[2] as String
+      val quality = pigeonVar_list[3] as Long
+      val needsInternet = pigeonVar_list[4] as Boolean
+      val isInstalled = pigeonVar_list[5] as Boolean
+      return VoiceData(id, name, languageTag, quality, needsInternet, isInstalled)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      id,
+      name,
+      languageTag,
+      quality,
+      needsInternet,
+      isInstalled,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as VoiceData
+    return MessagesPigeonUtils.deepEquals(this.id, other.id) && MessagesPigeonUtils.deepEquals(this.name, other.name) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.quality, other.quality) && MessagesPigeonUtils.deepEquals(this.needsInternet, other.needsInternet) && MessagesPigeonUtils.deepEquals(this.isInstalled, other.isInstalled)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.id)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.name)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.languageTag)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.quality)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.needsInternet)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.isInstalled)
+    return result
+  }
+}
 private open class MessagesPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
       129.toByte() -> {
+        return (readValue(buffer) as Long?)?.let {
+          VoiceStatus.ofRaw(it.toInt())
+        }
+      }
+      130.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           SpeakRequest.fromList(it)
+        }
+      }
+      131.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          VoiceData.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -253,8 +336,16 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is SpeakRequest -> {
+      is VoiceStatus -> {
         stream.write(129)
+        writeValue(stream, value.raw.toLong())
+      }
+      is SpeakRequest -> {
+        stream.write(130)
+        writeValue(stream, value.toList())
+      }
+      is VoiceData -> {
+        stream.write(131)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -267,6 +358,9 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
 interface ReadAlongHostApi {
   fun speak(request: SpeakRequest, callback: (Result<Unit>) -> Unit)
   fun isLanguageAvailable(languageTag: String, callback: (Result<Boolean>) -> Unit)
+  fun voiceStatus(languageTag: String, callback: (Result<VoiceStatus>) -> Unit)
+  fun voices(callback: (Result<List<VoiceData>>) -> Unit)
+  fun openVoiceDownload(callback: (Result<Boolean>) -> Unit)
   fun maxInputLength(): Long
   fun stop()
 
@@ -305,6 +399,62 @@ interface ReadAlongHostApi {
             val args = message as List<Any?>
             val languageTagArg = args[0] as String
             api.isLanguageAvailable(languageTagArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.voiceStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val languageTagArg = args[0] as String
+            api.voiceStatus(languageTagArg) { result: Result<VoiceStatus> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.voices$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.voices{ result: Result<List<VoiceData>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.openVoiceDownload$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.openVoiceDownload{ result: Result<Boolean> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))

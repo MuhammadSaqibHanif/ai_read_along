@@ -178,6 +178,17 @@ func deepHashMessages(value: Any?, hasher: inout Hasher) {
 }
 
 
+/// Can the phone speak a language now?
+enum VoiceStatus: Int {
+  /// The voice is on the phone.
+  case ready = 0
+  /// The phone knows this language, but its voice is not downloaded yet.
+  /// Android only. With internet, some phones can already read the text.
+  case needsDownload = 1
+  /// The phone has no voice for this language.
+  case notSupported = 2
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SpeakRequest: Hashable {
   var utteranceId: Int64
@@ -224,11 +235,75 @@ struct SpeakRequest: Hashable {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct VoiceData: Hashable {
+  var id: String
+  var name: String
+  var languageTag: String
+  var quality: Int64
+  var needsInternet: Bool
+  var isInstalled: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> VoiceData? {
+    let id = pigeonVar_list[0] as! String
+    let name = pigeonVar_list[1] as! String
+    let languageTag = pigeonVar_list[2] as! String
+    let quality = pigeonVar_list[3] as! Int64
+    let needsInternet = pigeonVar_list[4] as! Bool
+    let isInstalled = pigeonVar_list[5] as! Bool
+
+    return VoiceData(
+      id: id,
+      name: name,
+      languageTag: languageTag,
+      quality: quality,
+      needsInternet: needsInternet,
+      isInstalled: isInstalled
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      id,
+      name,
+      languageTag,
+      quality,
+      needsInternet,
+      isInstalled,
+    ]
+  }
+  static func == (lhs: VoiceData, rhs: VoiceData) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsMessages(lhs.id, rhs.id) && deepEqualsMessages(lhs.name, rhs.name) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.quality, rhs.quality) && deepEqualsMessages(lhs.needsInternet, rhs.needsInternet) && deepEqualsMessages(lhs.isInstalled, rhs.isInstalled)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("VoiceData")
+    deepHashMessages(value: id, hasher: &hasher)
+    deepHashMessages(value: name, hasher: &hasher)
+    deepHashMessages(value: languageTag, hasher: &hasher)
+    deepHashMessages(value: quality, hasher: &hasher)
+    deepHashMessages(value: needsInternet, hasher: &hasher)
+    deepHashMessages(value: isInstalled, hasher: &hasher)
+  }
+}
+
 private class MessagesPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
     case 129:
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return VoiceStatus(rawValue: enumResultAsInt)
+      }
+      return nil
+    case 130:
       return SpeakRequest.fromList(self.readValue() as! [Any?])
+    case 131:
+      return VoiceData.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -237,8 +312,14 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
 
 private class MessagesPigeonCodecWriter: FlutterStandardWriter {
   override func writeValue(_ value: Any) {
-    if let value = value as? SpeakRequest {
+    if let value = value as? VoiceStatus {
       super.writeByte(129)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SpeakRequest {
+      super.writeByte(130)
+      super.writeValue(value.toList())
+    } else if let value = value as? VoiceData {
+      super.writeByte(131)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -265,6 +346,9 @@ class MessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 protocol ReadAlongHostApi {
   func speak(request: SpeakRequest, completion: @escaping (Result<Void, Error>) -> Void)
   func isLanguageAvailable(languageTag: String, completion: @escaping (Result<Bool, Error>) -> Void)
+  func voiceStatus(languageTag: String, completion: @escaping (Result<VoiceStatus, Error>) -> Void)
+  func voices(completion: @escaping (Result<[VoiceData], Error>) -> Void)
+  func openVoiceDownload(completion: @escaping (Result<Bool, Error>) -> Void)
   func maxInputLength() throws -> Int64
   func stop() throws
 }
@@ -308,6 +392,53 @@ class ReadAlongHostApiSetup {
       }
     } else {
       isLanguageAvailableChannel.setMessageHandler(nil)
+    }
+    let voiceStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.voiceStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      voiceStatusChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let languageTagArg = args[0] as! String
+        api.voiceStatus(languageTag: languageTagArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      voiceStatusChannel.setMessageHandler(nil)
+    }
+    let voicesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.voices\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      voicesChannel.setMessageHandler { _, reply in
+        api.voices { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      voicesChannel.setMessageHandler(nil)
+    }
+    let openVoiceDownloadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.openVoiceDownload\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openVoiceDownloadChannel.setMessageHandler { _, reply in
+        api.openVoiceDownload { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      openVoiceDownloadChannel.setMessageHandler(nil)
     }
     let maxInputLengthChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.maxInputLength\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
