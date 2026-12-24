@@ -18,6 +18,9 @@ class SpeakRequest {
     required this.text,
     required this.languageTag,
     required this.speed,
+    required this.pitch,
+    required this.volume,
+    required this.voiceId,
   });
   // A new number for every request. Every event brings it back,
   // so a late event of an old text cannot move the new highlight.
@@ -25,6 +28,9 @@ class SpeakRequest {
   String text;
   String languageTag; // for example "en-US" or "ar"
   double speed; // 1.0 = normal
+  double pitch; // 1.0 = normal, 2.0 = high, 0.5 = low
+  double volume; // 0.0 to 1.0
+  String? voiceId; // null = the phone chooses
 }
 
 /// Can the phone speak a language now?

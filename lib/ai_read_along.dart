@@ -133,6 +133,24 @@ class AiReadAlong implements ReadAlongFlutterApi {
   Future<VoiceStatus> voiceStatus(String languageTag) =>
       _ask(() => _host.voiceStatus(languageTag), languageTag);
 
+  /// The first language in [languageTags] that is ready to speak, or null.
+  ///
+  /// Some languages are close, so another voice can help:
+  ///
+  /// ```dart
+  /// final tag = await readAlong.firstReadyLanguage(['bs-BA', 'hr-HR']);
+  /// ```
+  ///
+  /// The package never changes the language by itself.
+  ///
+  /// Throws a [SpeechException] if the phone has no speech engine.
+  Future<String?> firstReadyLanguage(List<String> languageTags) async {
+    for (final tag in languageTags) {
+      if (await voiceStatus(tag) == VoiceStatus.ready) return tag;
+    }
+    return null;
+  }
+
   /// All voices of the phone, also the ones that are not downloaded yet.
   ///
   /// With [language], for example `ur`, you get only the voices for it.
@@ -247,8 +265,69 @@ class AiReadAlong implements ReadAlongFlutterApi {
     }
     if (value == _speed) return;
     _speed = value;
-    if (_speaking == null) return; // the next text uses the new speed
-    _speakAgain = true; // the play loop starts again from the current word
+    _startWordAgain();
+  }
+
+  /// How high the voice sounds. 1.0 is normal, 0.5 is low, 2.0 is high.
+  ///
+  /// Like [speed], you can change it at any time.
+  double get pitch => _pitch;
+  double _pitch = 1;
+  set pitch(double value) {
+    if (!(value >= 0.5 && value <= 2)) {
+      throw ArgumentError.value(value, 'pitch', 'must be from 0.5 to 2.0');
+    }
+    if (value == _pitch) return;
+    _pitch = value;
+    _startWordAgain();
+  }
+
+  /// How loud the voice is, compared to the volume of the phone.
+  /// 1.0 is normal, 0.0 is silent.
+  ///
+  /// Like [speed], you can change it at any time.
+  double get volume => _volume;
+  double _volume = 1;
+  set volume(double value) {
+    if (!(value >= 0 && value <= 1)) {
+      throw ArgumentError.value(value, 'volume', 'must be from 0.0 to 1.0');
+    }
+    if (value == _volume) return;
+    _volume = value;
+    _startWordAgain();
+  }
+
+  // The voices that the app has chosen: language -> voice id.
+  final _voiceIds = <String, String>{};
+
+  /// Chooses a voice for all texts in [languageTag].
+  ///
+  /// Take the [voiceId] from [voices]. With null, the phone chooses again.
+  /// If the user removes the voice from the phone, the phone chooses too.
+  ///
+  /// ```dart
+  /// final all = await readAlong.voices(language: 'en');
+  /// final offline = all.where((v) => v.isInstalled && !v.needsInternet);
+  /// readAlong.setVoice('en-US', offline.first.id);
+  /// ```
+  ///
+  /// Use the same tag as in your [VoiceMap] or in [speak]. You can call it
+  /// during reading: the voice starts the current word again.
+  void setVoice(String languageTag, String? voiceId) {
+    final key = languageTag.toLowerCase();
+    if (_voiceIds[key] == voiceId) return;
+    if (voiceId == null) {
+      _voiceIds.remove(key);
+    } else {
+      _voiceIds[key] = voiceId;
+    }
+    if (_languageTag?.toLowerCase() == key) _startWordAgain();
+  }
+
+  // The voice reads the current word again, with the new settings.
+  void _startWordAgain() {
+    if (_speaking == null) return; // the next text uses the new settings
+    _speakAgain = true; // the play loop sees it
     _endUtterance();
   }
 
@@ -313,6 +392,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
         text: text,
         languageTag: languageTag,
         speed: _speed,
+        pitch: _pitch,
+        volume: _volume,
+        voiceId: _voiceIds[languageTag.toLowerCase()],
       ),
     )
         .catchError((Object e, StackTrace s) {
@@ -680,7 +762,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
                 );
                 if (spoken.trim().isEmpty) continue; // only emojis
                 await _speakAndWait(spoken, tag);
-                if (_speakAgain) break; // the speed has changed
+                if (_speakAgain) break; // the settings have changed
               }
               if (_stopped || myRun != _runId) return;
               from = _lastStart;

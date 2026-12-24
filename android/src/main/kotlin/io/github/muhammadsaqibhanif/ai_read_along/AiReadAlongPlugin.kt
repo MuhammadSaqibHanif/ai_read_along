@@ -2,6 +2,7 @@ package io.github.muhammadsaqibhanif.ai_read_along
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -76,6 +77,7 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
     private fun reason(errorCode: Int?): String {
         val engine = tts
         val locale = speakingLocale
+        betterVoices.clear() // maybe this voice is gone
         return when {
             errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET -> "voice-not-installed"
             errorCode != null && engine != null && locale != null &&
@@ -129,16 +131,22 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
                 return@whenReady
             }
             engine.setSpeechRate(request.speed.toFloat()) // 1.0 = normal
+            engine.setPitch(request.pitch.toFloat()) // 1.0 = normal
+            val sound = Bundle()
+            sound.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, request.volume.toFloat())
             val locale = Locale.forLanguageTag(request.languageTag)
             speakingLocale = locale
             val support = engine.setLanguage(locale)
+            if (support >= TextToSpeech.LANG_AVAILABLE) {
+                betterVoice(engine, request)?.let { engine.setVoice(it) }
+            }
             val error = when {
                 support == TextToSpeech.LANG_MISSING_DATA -> "voice-not-installed"
                 support == TextToSpeech.LANG_NOT_SUPPORTED -> "language-not-supported"
                 engine.speak(
                     request.text,
                     TextToSpeech.QUEUE_FLUSH,
-                    null,
+                    sound,
                     request.utteranceId.toString(),
                 ) != TextToSpeech.SUCCESS -> "synthesis-failed"
                 else -> null
@@ -149,6 +157,31 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
                 callback(Result.failure(FlutterError(error, "Cannot speak ${request.languageTag}")))
             }
         }
+    }
+
+    // The voices we already looked for. The list of voices is long (over 400), so
+    // we do not search it for every sentence. null = the phone's own choice is good.
+    private val betterVoices = mutableMapOf<Pair<String, String?>, Voice?>()
+
+    private fun betterVoice(engine: TextToSpeech, request: SpeakRequest): Voice? {
+        val key = request.languageTag to request.voiceId
+        // Not getOrPut: it would search again when the saved answer is null.
+        if (key !in betterVoices) {
+            betterVoices[key] = findBetterVoice(engine, request.voiceId)
+        }
+        return betterVoices[key]
+    }
+
+    // The voice that the app has chosen. Without one, we take an offline voice if
+    // the phone wants to use the internet.
+    private fun findBetterVoice(engine: TextToSpeech, voiceId: String?): Voice? {
+        val here = voicesOf(engine).filter { isInstalled(it) }
+        here.find { it.name == voiceId }?.let { return it }
+        val normal = runCatching { engine.voice }.getOrNull() ?: return null
+        if (!normal.isNetworkConnectionRequired) return null
+        return here
+            .filter { it.locale == normal.locale && !it.isNetworkConnectionRequired }
+            .maxByOrNull { it.quality }
     }
 
     override fun isLanguageAvailable(
@@ -165,6 +198,7 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
         languageTag: String,
         callback: (Result<VoiceStatus>) -> Unit,
     ) = whenReady(callback) { engine ->
+        betterVoices.clear() // maybe there are new voices now
         val locale = Locale.forLanguageTag(languageTag)
         val support = engine.isLanguageAvailable(locale)
         val status = when {
@@ -195,6 +229,7 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
 
     override fun voices(callback: (Result<List<VoiceData>>) -> Unit) =
         whenReady(callback) { engine ->
+            betterVoices.clear() // maybe there are new voices now
             val list = voicesOf(engine).map {
                 VoiceData(
                     id = it.name,

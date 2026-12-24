@@ -96,6 +96,27 @@ class _DemoPageState extends State<DemoPage> {
     );
   }
 
+  // Shows the English voices that work offline. The user takes one.
+  Future<void> _chooseVoice() async {
+    final all = await _readAlong.voices(language: 'en');
+    if (!mounted) return;
+    final voice = await showModalBottomSheet<PhoneVoice>(
+      context: context,
+      builder: (context) => ListView(
+        children: [
+          for (final v in all)
+            if (v.isInstalled && !v.needsInternet)
+              ListTile(
+                title: Text(v.name),
+                subtitle: Text('${v.languageTag}, quality ${v.quality}'),
+                onTap: () => Navigator.pop(context, v),
+              ),
+        ],
+      ),
+    );
+    if (voice != null) _readAlong.setVoice('en-US', voice.id);
+  }
+
   // Pretends to be an AI: sends the text word by word, slowly.
   Stream<String> _fakeAiAnswer(String text) async* {
     // Split after every space or new line, so each piece is one word.
@@ -108,7 +129,12 @@ class _DemoPageState extends State<DemoPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('ai_read_along')),
+      appBar: AppBar(
+        title: const Text('ai_read_along'),
+        actions: [
+          TextButton(onPressed: _chooseVoice, child: const Text('Voice')),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(

@@ -195,6 +195,9 @@ struct SpeakRequest: Hashable {
   var text: String
   var languageTag: String
   var speed: Double
+  var pitch: Double
+  var volume: Double
+  var voiceId: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -203,12 +206,18 @@ struct SpeakRequest: Hashable {
     let text = pigeonVar_list[1] as! String
     let languageTag = pigeonVar_list[2] as! String
     let speed = pigeonVar_list[3] as! Double
+    let pitch = pigeonVar_list[4] as! Double
+    let volume = pigeonVar_list[5] as! Double
+    let voiceId: String? = nilOrValue(pigeonVar_list[6])
 
     return SpeakRequest(
       utteranceId: utteranceId,
       text: text,
       languageTag: languageTag,
-      speed: speed
+      speed: speed,
+      pitch: pitch,
+      volume: volume,
+      voiceId: voiceId
     )
   }
   func toList() -> [Any?] {
@@ -217,13 +226,16 @@ struct SpeakRequest: Hashable {
       text,
       languageTag,
       speed,
+      pitch,
+      volume,
+      voiceId,
     ]
   }
   static func == (lhs: SpeakRequest, rhs: SpeakRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.utteranceId, rhs.utteranceId) && deepEqualsMessages(lhs.text, rhs.text) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.speed, rhs.speed)
+    return deepEqualsMessages(lhs.utteranceId, rhs.utteranceId) && deepEqualsMessages(lhs.text, rhs.text) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.speed, rhs.speed) && deepEqualsMessages(lhs.pitch, rhs.pitch) && deepEqualsMessages(lhs.volume, rhs.volume) && deepEqualsMessages(lhs.voiceId, rhs.voiceId)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -232,6 +244,9 @@ struct SpeakRequest: Hashable {
     deepHashMessages(value: text, hasher: &hasher)
     deepHashMessages(value: languageTag, hasher: &hasher)
     deepHashMessages(value: speed, hasher: &hasher)
+    deepHashMessages(value: pitch, hasher: &hasher)
+    deepHashMessages(value: volume, hasher: &hasher)
+    deepHashMessages(value: voiceId, hasher: &hasher)
   }
 }
 

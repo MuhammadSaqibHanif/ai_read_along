@@ -32,12 +32,13 @@ class FakeHost extends ReadAlongHostApi {
   }
 
   VoiceStatus status = VoiceStatus.ready;
+  final statusOf = <String, VoiceStatus>{}; // for single languages
 
   @override
   Future<VoiceStatus> voiceStatus(String languageTag) async {
     final code = failWith;
     if (code != null) throw PlatformException(code: code);
-    return status;
+    return statusOf[languageTag] ?? status;
   }
 
   @override

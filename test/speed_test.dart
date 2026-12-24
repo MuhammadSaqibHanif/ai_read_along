@@ -121,4 +121,29 @@ void main() {
     }
     expect(readAlong.speed, 1);
   });
+
+  test('pitch and volume work like speed', () async {
+    unawaited(readAlong.speak('One two.'));
+    await pumpEventQueue();
+    readAlong.onWordRange(host.id, 4, 7);
+    readAlong.pitch = 1.5;
+    await pumpEventQueue();
+    readAlong.volume = 0.25;
+    await pumpEventQueue();
+    expect(host.texts, ['One two.', 'two.', 'two.']);
+    expect(
+      [for (final r in host.spoken) (r.pitch, r.volume)],
+      [(1.0, 1.0), (1.5, 1.0), (1.5, 0.25)],
+    );
+    await readAlong.stop();
+  });
+
+  test('pitch and volume accept only good numbers', () {
+    for (final bad in [0.4, 2.1, double.nan]) {
+      expect(() => readAlong.pitch = bad, throwsArgumentError);
+    }
+    for (final bad in [-0.1, 1.1, double.nan]) {
+      expect(() => readAlong.volume = bad, throwsArgumentError);
+    }
+  });
 }

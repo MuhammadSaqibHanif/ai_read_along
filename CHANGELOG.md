@@ -5,6 +5,9 @@
 * `voiceStatus(languageTag)`: is the voice ready, does it need a download, or is it not supported?
 * `openVoiceDownload()`: opens the download screen on Android.
 * `voices()`: the list of voices on the phone, with quality and "needs internet".
+* `setVoice(languageTag, voiceId)`: chooses a voice for a language.
+* `pitch` and `volume`. Like `speed`, you can change them while the voice reads.
+* `firstReadyLanguage(['bs-BA', 'hr-HR'])`: finds the first language that the phone can speak.
 * `SpeechError.noInternet`: the voice needs the internet, but the phone could not reach it.
 
 **Fixed**
@@ -16,6 +19,7 @@
 **Changed**
 
 * Emojis are shown, but the voice does not read them.
+* Android: if the phone wants to use an online voice, the package takes a downloaded voice of the same language when there is one.
 
 ## 0.6.0
 

@@ -126,6 +126,9 @@ class SpeakRequest {
     required this.text,
     required this.languageTag,
     required this.speed,
+    required this.pitch,
+    required this.volume,
+    this.voiceId,
   });
 
   int utteranceId;
@@ -136,12 +139,21 @@ class SpeakRequest {
 
   double speed;
 
+  double pitch;
+
+  double volume;
+
+  String? voiceId;
+
   List<Object?> _toList() {
     return <Object?>[
       utteranceId,
       text,
       languageTag,
       speed,
+      pitch,
+      volume,
+      voiceId,
     ];
   }
 
@@ -156,6 +168,9 @@ class SpeakRequest {
       text: result[1]! as String,
       languageTag: result[2]! as String,
       speed: result[3]! as double,
+      pitch: result[4]! as double,
+      volume: result[5]! as double,
+      voiceId: result[6] as String?,
     );
   }
 
@@ -171,7 +186,10 @@ class SpeakRequest {
     return _deepEquals(utteranceId, other.utteranceId) &&
         _deepEquals(text, other.text) &&
         _deepEquals(languageTag, other.languageTag) &&
-        _deepEquals(speed, other.speed);
+        _deepEquals(speed, other.speed) &&
+        _deepEquals(pitch, other.pitch) &&
+        _deepEquals(volume, other.volume) &&
+        _deepEquals(voiceId, other.voiceId);
   }
 
   @override

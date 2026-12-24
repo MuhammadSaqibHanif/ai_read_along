@@ -25,8 +25,10 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
 
   // Dart asks: speak this text.
   func speak(request: SpeakRequest, completion: @escaping (Result<Void, Error>) -> Void) {
+    // The voice that the app has chosen, or else the normal voice of this language.
+    let chosen = request.voiceId.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
     // Without this check, iOS stays silent and tells nobody.
-    guard let voice = AVSpeechSynthesisVoice(language: request.languageTag) else {
+    guard let voice = chosen ?? AVSpeechSynthesisVoice(language: request.languageTag) else {
       completion(
         .failure(
           PigeonError(
@@ -43,6 +45,8 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
     utterance.id = request.utteranceId
     utterance.voice = voice
     utterance.rate = rate(for: request.speed)
+    utterance.pitchMultiplier = Float(request.pitch)
+    utterance.volume = Float(request.volume)
     synthesizer.stopSpeaking(at: .immediate)
     synthesizer.speak(utterance)
     completion(.success(()))

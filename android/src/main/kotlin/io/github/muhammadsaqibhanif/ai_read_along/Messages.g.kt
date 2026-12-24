@@ -219,7 +219,10 @@ data class SpeakRequest (
   val utteranceId: Long,
   val text: String,
   val languageTag: String,
-  val speed: Double
+  val speed: Double,
+  val pitch: Double,
+  val volume: Double,
+  val voiceId: String? = null
 )
  {
   companion object {
@@ -228,7 +231,10 @@ data class SpeakRequest (
       val text = pigeonVar_list[1] as String
       val languageTag = pigeonVar_list[2] as String
       val speed = pigeonVar_list[3] as Double
-      return SpeakRequest(utteranceId, text, languageTag, speed)
+      val pitch = pigeonVar_list[4] as Double
+      val volume = pigeonVar_list[5] as Double
+      val voiceId = pigeonVar_list[6] as String?
+      return SpeakRequest(utteranceId, text, languageTag, speed, pitch, volume, voiceId)
     }
   }
   fun toList(): List<Any?> {
@@ -237,6 +243,9 @@ data class SpeakRequest (
       text,
       languageTag,
       speed,
+      pitch,
+      volume,
+      voiceId,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -247,7 +256,7 @@ data class SpeakRequest (
       return true
     }
     val other = other as SpeakRequest
-    return MessagesPigeonUtils.deepEquals(this.utteranceId, other.utteranceId) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.speed, other.speed)
+    return MessagesPigeonUtils.deepEquals(this.utteranceId, other.utteranceId) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.speed, other.speed) && MessagesPigeonUtils.deepEquals(this.pitch, other.pitch) && MessagesPigeonUtils.deepEquals(this.volume, other.volume) && MessagesPigeonUtils.deepEquals(this.voiceId, other.voiceId)
   }
 
   override fun hashCode(): Int {
@@ -256,6 +265,9 @@ data class SpeakRequest (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.languageTag)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.speed)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.pitch)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.volume)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.voiceId)
     return result
   }
 }

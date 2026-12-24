@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ai_read_along/ai_read_along.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,5 +70,54 @@ void main() {
       readAlong.onError(host.id, code, 'Android speech error -7');
       await reading;
     }
+  });
+
+  test('firstReadyLanguage takes the first language that is ready', () async {
+    final host = FakeHost();
+    host.status = VoiceStatus.notSupported;
+    host.statusOf['bs-BA'] = VoiceStatus.needsDownload;
+    host.statusOf['hr-HR'] = VoiceStatus.ready;
+    final readAlong = AiReadAlong(host: host);
+    expect(await readAlong.firstReadyLanguage(['bs-BA', 'hr-HR']), 'hr-HR');
+    expect(await readAlong.firstReadyLanguage(['bs-BA', 'sr-RS']), isNull);
+    expect(await readAlong.firstReadyLanguage([]), isNull);
+  });
+
+  group('setVoice', () {
+    test('uses the voice only for its language', () async {
+      final host = FakeHost();
+      final readAlong = AiReadAlong(host: host)..setVoice('en-us', 'samantha');
+      unawaited(readAlong.speakMarkdown('We say مرحبا'));
+      await pumpEventQueue();
+      readAlong.onDone(host.id);
+      await pumpEventQueue();
+      expect(
+        [for (final r in host.spoken) (r.languageTag, r.voiceId)],
+        [('en-US', 'samantha'), ('ar-SA', null)],
+      );
+      await readAlong.stop();
+
+      readAlong.setVoice('en-US', null); // the phone chooses again
+      unawaited(readAlong.speak('Hello.'));
+      await pumpEventQueue();
+      expect(host.spoken.last.voiceId, isNull);
+      await readAlong.stop();
+    });
+
+    test('starts the current word again, but only in this language', () async {
+      final host = FakeHost();
+      final readAlong = AiReadAlong(host: host);
+      unawaited(readAlong.speak('One two.'));
+      await pumpEventQueue();
+      readAlong.onWordRange(host.id, 4, 7);
+      readAlong.setVoice('ar-SA', 'maged');
+      await pumpEventQueue();
+      expect(host.texts, ['One two.']);
+      readAlong.setVoice('en-US', 'samantha');
+      await pumpEventQueue();
+      expect(host.texts, ['One two.', 'two.']);
+      expect(host.spoken.last.voiceId, 'samantha');
+      await readAlong.stop();
+    });
   });
 }
