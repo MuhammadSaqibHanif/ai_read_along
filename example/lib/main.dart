@@ -79,6 +79,8 @@ class _DemoPageState extends State<DemoPage> {
         'Please download the voice for ${e.languageTag} in the settings.',
       SpeechError.languageNotSupported =>
         'This phone has no voice for ${e.languageTag}.',
+      SpeechError.noInternet =>
+        'The voice for ${e.languageTag} needs the internet.',
       _ => 'The voice does not work: ${e.message}',
     };
     ScaffoldMessenger.of(context).showSnackBar(

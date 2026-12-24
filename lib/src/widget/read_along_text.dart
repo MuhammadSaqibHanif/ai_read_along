@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../ai_read_along.dart';
 
@@ -281,8 +281,13 @@ class _ReadAlongTextState extends State<ReadAlongText> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final base = DefaultTextStyle.of(context).style.merge(widget.style);
+    // Light text means a dark page. This works with every design, not only
+    // Material.
+    final color = base.color;
+    final isDark = color == null
+        ? MediaQuery.platformBrightnessOf(context) == Brightness.dark
+        : color.computeLuminance() > 0.5;
     final word = widget.wordStyle ??
         TextStyle(
           backgroundColor:

@@ -11,6 +11,9 @@ enum SpeechError {
   /// The phone has no speech engine, or the engine did not start.
   engineUnavailable,
 
+  /// The voice needs the internet, but the phone could not reach it.
+  noInternet,
+
   /// The voice started, but it failed while speaking.
   synthesisFailed,
 
@@ -42,6 +45,7 @@ class SpeechException implements Exception {
       'voice-not-installed' => SpeechError.voiceNotInstalled,
       'language-not-supported' => SpeechError.languageNotSupported,
       'engine-unavailable' => SpeechError.engineUnavailable,
+      'no-internet' => SpeechError.noInternet,
       'synthesis-failed' => SpeechError.synthesisFailed,
       _ => SpeechError.unknown,
     };

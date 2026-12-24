@@ -114,6 +114,43 @@ void main() {
     expect(_styled(tester, _wordStyle), isEmpty);
   });
 
+  testWidgets('light text gets the highlight for a dark page', (tester) async {
+    Future<Color?> sentenceColor(Color textColor) async {
+      await tester.pumpWidget(
+        // No Material and no Theme here: the widget must work without them.
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ReadAlongText(
+            readAlong: readAlong,
+            markdown: 'Hello.',
+            style: TextStyle(color: textColor),
+          ),
+        ),
+      );
+      unawaited(readAlong.speakMarkdown('Hello.'));
+      await settle(tester);
+      Color? found;
+      bool look(InlineSpan span) {
+        found = span.style?.backgroundColor ?? found;
+        return span.visitDirectChildren(look);
+      }
+
+      look(tester.widget<RichText>(find.byType(RichText)).text);
+      await readAlong.stop();
+      await settle(tester);
+      return found;
+    }
+
+    expect(
+      await sentenceColor(const Color(0xDD000000)),
+      const Color(0x40FFD54F),
+    );
+    expect(
+      await sentenceColor(const Color(0xFFFFFFFF)),
+      const Color(0x26FFC107),
+    );
+  });
+
   testWidgets('a sentence with two scripts is one sentence', (tester) async {
     const text = 'We say مرحبا here. Next.';
     await show(tester, markdown: text);

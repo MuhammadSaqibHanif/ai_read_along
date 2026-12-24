@@ -5,9 +5,12 @@
 * `voiceStatus(languageTag)`: is the voice ready, does it need a download, or is it not supported?
 * `openVoiceDownload()`: opens the download screen on Android.
 * `voices()`: the list of voices on the phone, with quality and "needs internet".
+* `SpeechError.noInternet`: the voice needs the internet, but the phone could not reach it.
 
 **Fixed**
 
+* Android: when a voice is not downloaded, you now get `voiceNotInstalled`, not `synthesisFailed`.
+* `ReadAlongText` no longer needs Material, so it works with every design and with the newest Flutter. It looks at the color of the text to choose the highlight for light or dark.
 * Android: after an emoji, the highlight was on the wrong letters, and the text on the screen could change to `�`. Some Android voices count letters in a different way than Dart.
 
 **Changed**

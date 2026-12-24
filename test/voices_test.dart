@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_host.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('voiceStatus gives the answer of the phone', () async {
     final host = FakeHost();
     final readAlong = AiReadAlong(host: host);
@@ -48,5 +50,23 @@ void main() {
 
   test('openVoiceDownload tells if a screen was opened', () async {
     expect(await AiReadAlong(host: FakeHost()).openVoiceDownload(), isFalse);
+  });
+
+  test('the app sees why the voice failed', () async {
+    for (final (code, error) in [
+      ('voice-not-installed', SpeechError.voiceNotInstalled),
+      ('no-internet', SpeechError.noInternet),
+      ('synthesis-failed', SpeechError.synthesisFailed),
+    ]) {
+      final host = FakeHost();
+      final readAlong = AiReadAlong(host: host);
+      final reading = expectLater(
+        readAlong.speak('Zdravo', languageTag: 'bs-BA'),
+        throwsA(isA<SpeechException>().having((e) => e.error, 'error', error)),
+      );
+      await pumpEventQueue();
+      readAlong.onError(host.id, code, 'Android speech error -7');
+      await reading;
+    }
   });
 }

@@ -44,6 +44,18 @@ jobs:
       - run: flutter analyze lib test
       - run: flutter test
 
+  newest-flutter:             # pub.dev gives points with the newest Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable      # no version here = always the newest one
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze lib
+      - run: flutter test
+
   android:                    # can a new app with this package build for Android?
     runs-on: ubuntu-latest
     strategy:

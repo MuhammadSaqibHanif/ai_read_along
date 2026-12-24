@@ -29,6 +29,9 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
     // Changes on every speak and stop, so we can see that a waiting speak is old.
     private var turn = 0
 
+    // The language of the newest speak, to explain an error.
+    private var speakingLocale: Locale? = null
+
     // The "phone line" back to Dart (word events go through it).
     private var flutterApi: ReadAlongFlutterApi? = null
 
@@ -57,7 +60,7 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
             sendError(utteranceId, "Android speech error")
 
         override fun onError(utteranceId: String?, errorCode: Int) =
-            sendError(utteranceId, "Android speech error $errorCode")
+            sendError(utteranceId, "Android speech error $errorCode", errorCode)
     }
 
     private fun send(utteranceId: String?, event: (ReadAlongFlutterApi, Long) -> Unit) {
@@ -65,8 +68,23 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
         mainThread.post { flutterApi?.let { event(it, id) } }
     }
 
-    private fun sendError(utteranceId: String?, message: String) =
-        send(utteranceId) { api, id -> api.onError(id, "synthesis-failed", message) {} }
+    private fun sendError(utteranceId: String?, message: String, errorCode: Int? = null) =
+        send(utteranceId) { api, id -> api.onError(id, reason(errorCode), message) {} }
+
+    // Without the downloaded voice, Android tries the internet and can fail with
+    // many different numbers. The useful answer is then: download the voice.
+    private fun reason(errorCode: Int?): String {
+        val engine = tts
+        val locale = speakingLocale
+        return when {
+            errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET -> "voice-not-installed"
+            errorCode != null && engine != null && locale != null &&
+                isDownloadMissing(voicesOf(engine), locale) -> "voice-not-installed"
+            errorCode == TextToSpeech.ERROR_NETWORK ||
+                errorCode == TextToSpeech.ERROR_NETWORK_TIMEOUT -> "no-internet"
+            else -> "synthesis-failed"
+        }
+    }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         // Tell Pigeon: "this class does the work".
@@ -111,7 +129,9 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
                 return@whenReady
             }
             engine.setSpeechRate(request.speed.toFloat()) // 1.0 = normal
-            val support = engine.setLanguage(Locale.forLanguageTag(request.languageTag))
+            val locale = Locale.forLanguageTag(request.languageTag)
+            speakingLocale = locale
+            val support = engine.setLanguage(locale)
             val error = when {
                 support == TextToSpeech.LANG_MISSING_DATA -> "voice-not-installed"
                 support == TextToSpeech.LANG_NOT_SUPPORTED -> "language-not-supported"
