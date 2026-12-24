@@ -2,6 +2,8 @@
 
 **New**
 
+* 15 more writing systems, each with its own voice: Russian, Greek, Hebrew, Hindi, Bengali, Punjabi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Thai, Chinese, Japanese and Korean. Before, the English voice tried to read them.
+* `VoiceMap(skipMissingVoices: true)`: if the phone has no voice for one language, the voice goes on with the next part.
 * `voiceStatus(languageTag)`: is the voice ready, does it need a download, or is it not supported?
 * `openVoiceDownload()`: opens the download screen on Android.
 * `voices()`: the list of voices on the phone, with quality and "needs internet".
@@ -12,6 +14,7 @@
 
 **Fixed**
 
+* The signs `×` and `÷` no longer change the voice.
 * Android: when a voice is not downloaded, you now get `voiceNotInstalled`, not `synthesisFailed`.
 * `ReadAlongText` no longer needs Material, so it works with every design and with the newest Flutter. It looks at the color of the text to choose the highlight for light or dark.
 * Android: after an emoji, the highlight was on the wrong letters, and the text on the screen could change to `�`. Some Android voices count letters in a different way than Dart.
@@ -19,6 +22,8 @@
 **Changed**
 
 * Emojis are shown, but the voice does not read them.
+* `Script` has 15 new values. If your code has a `switch` over `Script`, add a `_` case.
+* A text in one of the new writing systems now needs a voice for it. If the voice is missing, you get a `SpeechException`, as with Arabic before.
 * Android: if the phone wants to use an online voice, the package takes a downloaded voice of the same language when there is one.
 
 ## 0.6.0

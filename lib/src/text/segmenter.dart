@@ -1,6 +1,9 @@
 import 'dart:isolate';
 
+import 'package:meta/meta.dart';
+
 import '../model/speech_part.dart';
+import 'letter_count.dart';
 import 'script_detector.dart';
 import 'text_splitter.dart';
 
@@ -16,7 +19,12 @@ class Segmenter {
   static const _detector = ScriptDetector();
 
   /// Cuts [text] into [Words] and [Pause] parts.
-  List<SpeechPart> segment(String text) {
+  List<SpeechPart> segment(String text) =>
+      segmentAs(text, japanese: LetterCount.of(text).isJapanese);
+
+  /// Like [segment], when we already know if the text is [japanese].
+  @internal
+  List<SpeechPart> segmentAs(String text, {required bool japanese}) {
     final parts = <SpeechPart>[];
     for (final part in _splitter.split(text)) {
       switch (part) {
@@ -25,8 +33,9 @@ class Segmenter {
         case Words(text: final sentence, textBefore: final first):
           // One new Words for each script piece. The spaces around a piece
           // are not spoken: they go to textBefore.
+          final pieces = _detector.runs(sentence, japanese: japanese);
           var before = first;
-          for (final (script, piece) in _detector.runs(sentence)) {
+          for (final (script, piece) in pieces) {
             final words = piece.trim();
             if (words.isEmpty) {
               before += piece;

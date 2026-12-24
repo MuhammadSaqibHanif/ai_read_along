@@ -20,7 +20,8 @@ readAlong.speakMarkdown(text); // reads it aloud
   voice, and starts to read from the word that the user taps.
 - **Streamed AI answers:** each sentence is spoken as soon as it is complete.
 - **Clean speech:** Markdown symbols are removed, so nobody hears "star star".
-- **A voice per language:** English and Arabic in one text get their own voices.
+- **A voice per language:** English, Arabic, Hindi or Chinese in one text get their own
+  voices. It knows 17 writing systems.
 - **Speed, pause and resume:** the voice continues from the same word.
 - **Clear errors** when the phone has no voice for a language.
 
@@ -132,13 +133,17 @@ voice, and an iPhone cannot read slower than about 0.6.
 
 ## Mixed languages
 
-Every part of a text gets the voice for its writing system. Choose the voices with
-a `VoiceMap`:
+Every part of a text gets the voice for its writing system: Latin, Arabic, Cyrillic,
+Greek, Hebrew, Devanagari (Hindi), Bengali, Gurmukhi (Punjabi), Gujarati, Tamil,
+Telugu, Kannada, Malayalam, Thai, Chinese, Japanese and Korean.
+
+The package looks at the letters, not at the language. So French text gets the
+English voice until you choose another one with a `VoiceMap`:
 
 ```dart
 readAlong.speakMarkdown(
   text,
-  voiceMap: const VoiceMap(latin: 'en-GB', arabic: 'ar-EG'),
+  voiceMap: const VoiceMap(latin: 'fr-FR', chinese: 'zh-TW'),
 );
 ```
 
@@ -147,6 +152,13 @@ phone voice should not read Quran verses:
 
 ```dart
 const VoiceMap(skip: {Script.arabic})
+```
+
+Not every phone has every voice. If one is missing, reading stops with a
+`SpeechException`. For AI answers it is often better to go on with the next part:
+
+```dart
+const VoiceMap(skipMissingVoices: true)
 ```
 
 Urdu and Arabic use the same letters. If your text is Urdu, use

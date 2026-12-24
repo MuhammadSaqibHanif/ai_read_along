@@ -16,6 +16,7 @@ import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
 import 'src/text/emoji_hider.dart';
+import 'src/text/letter_count.dart';
 import 'src/text/long_text_cutter.dart';
 import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
@@ -229,6 +230,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   Completer<void>? _wake; // the play loop waits here for the next sentence
   Future<void> Function()? _cancelStream; // ends the open stream
   String _gap = ''; // spaces and new lines before the next sentence
+  LetterCount _letters = const LetterCount(); // is it Japanese or Chinese?
 
   // Pause remembers where to continue.
   bool _paused = false;
@@ -554,6 +556,15 @@ class AiReadAlong implements ReadAlongFlutterApi {
     return playing;
   }
 
+  // True if only this language has a problem, so other parts can still work.
+  static bool _isMissing(SpeechException e) => switch (e.error) {
+        SpeechError.voiceNotInstalled ||
+        SpeechError.languageNotSupported ||
+        SpeechError.noInternet =>
+          true,
+        _ => false,
+      };
+
   void _clearPosition() {
     _readingPart = null;
     _currentWord = null;
@@ -579,6 +590,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _voiceMap = voiceMap;
     _streaming = true;
     _gap = '';
+    _letters = const LetterCount();
     final playing = _jump(0, 0);
 
     final buffer = SentenceBuffer();
@@ -636,7 +648,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
   void _addSentence(String raw) {
     final left = raw.trimLeft();
     _gap += raw.substring(0, raw.length - left.length);
-    final parts = partsOf(left);
+    final text = const TextCleaner().clean(left);
+    // Look at the whole answer so far: one sentence can be too short to know.
+    _letters += LetterCount.of(text);
+    final parts =
+        const Segmenter().segmentAs(text, japanese: _letters.isJapanese);
     if (parts.isEmpty) return;
     final lines = '\n'.allMatches(_gap).length;
     if (_parts.isNotEmpty) {
@@ -712,6 +728,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _playing = true;
     var ended = false; // true when we read to the end, or failed
     var onlySkipped = false; // true if we only skipped since the last pause
+    var spoke = false;
+    SpeechException? firstMissing; // for VoiceMap.skipMissingVoices
+    final missingTags = <String>{};
     try {
       var i = fromPart;
       while (true) {
@@ -721,6 +740,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
         if (i >= _parts.length) {
           if (!_streaming) {
             ended = true; // nothing more will come
+            if (!spoke && firstMissing != null) throw firstMissing;
             return;
           }
           // Wait for the next sentence. A pause here continues at part i.
@@ -732,14 +752,14 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
         _currentPart = i;
         switch (_parts[i]) {
-          case Words(:final script, languageTag: null)
-              when _voiceMap.skip.contains(script):
-            // Do not read this script. If we already read something since the
+          case Words(:final script, :final languageTag)
+              when (languageTag == null && _voiceMap.skip.contains(script)) ||
+                  missingTags.contains(languageTag ?? _voiceMap.tagFor(script)):
+            // Do not read this part. If we already read something since the
             // last pause, the next pause is still needed.
             onlySkipped =
                 i == fromPart || _parts[i - 1] is Pause || onlySkipped;
           case Words(:final text, :final script, :final languageTag):
-            onlySkipped = false;
             _pausedInWords = true;
             _readingPart = i;
             _currentWord = null;
@@ -761,12 +781,23 @@ class AiReadAlong implements ReadAlongFlutterApi {
                   text.substring(from + piece.start, from + piece.end),
                 );
                 if (spoken.trim().isEmpty) continue; // only emojis
-                await _speakAndWait(spoken, tag);
+                try {
+                  await _speakAndWait(spoken, tag);
+                  spoke = true;
+                } on SpeechException catch (e) {
+                  if (!_voiceMap.skipMissingVoices || !_isMissing(e)) rethrow;
+                  firstMissing ??= e;
+                  missingTags.add(tag);
+                  break;
+                }
                 if (_speakAgain) break; // the settings have changed
               }
               if (_stopped || myRun != _runId) return;
               from = _lastStart;
             } while (_speakAgain);
+            // Look at this part again: now it is one that we skip.
+            if (missingTags.contains(tag)) continue;
+            onlySkipped = false;
           case Pause(:final duration):
             // A skipped sentence must not leave two pauses in a row.
             if (!onlySkipped) {

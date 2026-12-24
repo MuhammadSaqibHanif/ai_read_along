@@ -355,9 +355,9 @@ class _Line {
           );
           // The first real letter decides the direction.
           line.direction ??= switch (script) {
-            Script.arabic => TextDirection.rtl,
-            Script.latin => TextDirection.ltr,
+            Script.arabic || Script.hebrew => TextDirection.rtl,
             Script.other => null,
+            _ => TextDirection.ltr,
           };
       }
     }
