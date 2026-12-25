@@ -207,6 +207,11 @@ class _DemoPageState extends State<DemoPage> {
                         onPressed: _speakStream,
                         child: const Text('Stream'),
                       ),
+                      IconButton(
+                        onPressed: _readAlong.previousSentence,
+                        tooltip: 'Previous sentence',
+                        icon: const Icon(Icons.skip_previous),
+                      ),
                       // One button that follows the voice. A phone call also
                       // changes it.
                       ValueListenableBuilder(
@@ -221,6 +226,11 @@ class _DemoPageState extends State<DemoPage> {
                             state == ReadAlongState.paused ? 'Resume' : 'Pause',
                           ),
                         ),
+                      ),
+                      IconButton(
+                        onPressed: _readAlong.nextSentence,
+                        tooltip: 'Next sentence',
+                        icon: const Icon(Icons.skip_next),
                       ),
                       OutlinedButton(
                         onPressed: _readAlong.stop,

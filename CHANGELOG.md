@@ -6,6 +6,8 @@
 * `audioMode`: music pauses while the voice reads (the default), gets quieter, or plays on. With `ReadAlongAudioMode.manual` the package never changes the sound settings of your app. Use it if your app has its own player.
 * `state`: one value to listen to: idle, preparing, speaking, paused, completed or failed. With `state.value.isReading` you can show a play or a pause button.
 * `error`: why the last reading failed.
+* `nextSentence()` and `previousSentence()`, also while the reading is paused.
+* `whenInBackground`: read on, pause or stop when the user leaves the app or locks the phone.
 * `SpeechError.audioBusy`: the voice cannot start during a phone call. The reading stays paused, so you can call `resume` later.
 
 **Fixed**

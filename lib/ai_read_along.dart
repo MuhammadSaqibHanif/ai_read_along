@@ -11,7 +11,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'src/messages.g.dart';
+import 'src/model/background_watcher.dart';
 import 'src/model/phone_voice.dart';
+import 'src/model/read_along_background.dart';
 import 'src/model/read_along_state.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
@@ -23,6 +25,7 @@ import 'src/text/markdown_cleaner.dart';
 import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
 import 'src/text/sentence_buffer.dart';
+import 'src/text/sentence_starts.dart';
 import 'src/text/text_cleaner.dart';
 import 'src/text/text_splitter.dart';
 
@@ -31,6 +34,7 @@ export 'src/text/segmenter.dart';
 export 'src/text/sentence_buffer.dart';
 export 'src/messages.g.dart' show ReadAlongAudioMode, VoiceStatus;
 export 'src/model/phone_voice.dart';
+export 'src/model/read_along_background.dart';
 export 'src/model/read_along_state.dart';
 export 'src/model/voice_map.dart';
 export 'src/model/speech_exception.dart';
@@ -98,6 +102,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
   Future<void> dispose() async {
     if (_disposed) return;
     _closing = true;
+    _background?.dispose();
+    _background = null;
     final stopped = stop();
     _disposed = true;
     await stopped;
@@ -283,6 +289,33 @@ class AiReadAlong implements ReadAlongFlutterApi {
   /// True if the voice goes on by itself after a phone call or another short
   /// sound. With false, it stays paused until you call [resume].
   bool resumeAfterInterruption = true;
+
+  /// What the voice does when the user leaves the app or locks the phone.
+  ///
+  /// A small window over the app, for example the control center of an iPhone,
+  /// does not count.
+  ReadAlongBackground get whenInBackground => _whenInBackground;
+  ReadAlongBackground _whenInBackground = ReadAlongBackground.keepReading;
+  set whenInBackground(ReadAlongBackground value) {
+    if (_disposed) throw StateError('AiReadAlong was used after dispose()');
+    _whenInBackground = value;
+    _background ??= BackgroundWatcher(_onBackground);
+  }
+
+  // Tells us when the app goes to the background. null = nobody asked for it.
+  BackgroundWatcher? _background;
+
+  void _onBackground() {
+    switch (_whenInBackground) {
+      case ReadAlongBackground.keepReading:
+        break;
+      case ReadAlongBackground.pause:
+        // Also after a phone call: the voice must not start in the background.
+        unawaited(pause());
+      case ReadAlongBackground.stop:
+        if (_playing || _paused) unawaited(stop());
+    }
+  }
 
   // True if the phone paused us, not the user.
   bool _interrupted = false;
@@ -609,6 +642,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _stopReadingStream();
     _parts = List.of(parts); // our own list, so we can change it
     _voiceMap = voiceMap;
+    _missingTags.clear();
     _streaming = false;
     final playing = _jump(startPart, startOffset);
     if (!_partsChanged.isClosed) _partsChanged.add(null);
@@ -626,6 +660,91 @@ class AiReadAlong implements ReadAlongFlutterApi {
     RangeError.checkValidIndex(part, _parts, 'part');
     _takeVoice();
     return _jump(part, offset);
+  }
+
+  /// Jumps to the next sentence.
+  ///
+  /// If the reading is paused, it stays paused, and [resume] starts at the new
+  /// place. Does nothing at the last sentence, or when nothing is read.
+  ///
+  /// Completes when reading ends, also after [pause] and [stop].
+  Future<void> nextSentence() {
+    final (part, offset) = _place;
+    for (final start in _sentenceStarts()) {
+      if (start.$1 > part || (start.$1 == part && start.$2 > offset)) {
+        return _moveTo(start);
+      }
+    }
+    return Future<void>.value();
+  }
+
+  /// Starts the current sentence again. If the voice has only just started it,
+  /// jumps to the sentence before, like the back button of a music player.
+  ///
+  /// If the reading is paused, it stays paused, and [resume] starts at the new
+  /// place. Does nothing when nothing is read.
+  ///
+  /// Completes when reading ends, also after [pause] and [stop].
+  Future<void> previousSentence() {
+    final (part, offset) = _place;
+    final before = [
+      for (final start in _sentenceStarts())
+        if (start.$1 < part || (start.$1 == part && start.$2 <= offset)) start,
+    ];
+    if (before.isEmpty) return Future<void>.value();
+    final current = before.last;
+    // About one or two words.
+    final justStarted = current.$1 == part && offset - current.$2 <= 10;
+    return _moveTo(
+      justStarted && before.length > 1 ? before[before.length - 2] : current,
+    );
+  }
+
+  // Where the voice is now, or where it goes on after a pause.
+  (int part, int offset) get _place =>
+      _paused ? (_resumePart, _resumeOffset) : (_currentPart, _lastStart);
+
+  // The places where a sentence starts, without the ones that we do not read.
+  List<(int part, int offset)> _sentenceStarts() {
+    final starts = <(int, int)>[];
+    var isNew = true; // the next words start a sentence
+    for (final (i, part) in _parts.indexed) {
+      switch (part) {
+        case Pause():
+          isNew = true;
+        case Words(:final text):
+          if (_isSilent(part)) continue;
+          if (isNew) starts.add((i, 0));
+          starts.addAll([for (final at in laterSentenceStarts(text)) (i, at)]);
+          isNew = endsSentence(text);
+      }
+    }
+    return starts;
+  }
+
+  // The languages of this text that have no voice (VoiceMap.skipMissingVoices).
+  final _missingTags = <String>{};
+
+  // True if the voice does not read this part.
+  bool _isSilent(Words part) {
+    final tag = part.languageTag;
+    return (tag == null && _voiceMap.skip.contains(part.script)) ||
+        _missingTags.contains(tag ?? _voiceMap.tagFor(part.script)) ||
+        hideEmojis(part.text).trim().isEmpty;
+  }
+
+  Future<void> _moveTo((int part, int offset) place) {
+    final (part, offset) = place;
+    if (_paused) {
+      _resumePart = part;
+      _resumeOffset = offset;
+      _readingPart = part;
+      _currentWord = null;
+      _partStarts.add(part);
+      return Future<void>.value();
+    }
+    if (!_playing) return Future<void>.value();
+    return speakFrom(part, offset: offset);
   }
 
   // Ends what we speak now and starts a new play loop at the new place.
@@ -662,6 +781,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _parts = <SpeechPart>[];
     if (!_partsChanged.isClosed) _partsChanged.add(null);
     _voiceMap = voiceMap;
+    _missingTags.clear();
     _streaming = true;
     _gap = '';
     _cleaner = MarkdownCleaner();
@@ -871,6 +991,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
                   if (!skip) rethrow;
                   firstMissing ??= e;
                   missingTags.add(tag);
+                  _missingTags.add(tag);
                   break;
                 }
                 if (_speakAgain) break; // the settings have changed
