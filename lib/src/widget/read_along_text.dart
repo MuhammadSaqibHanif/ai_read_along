@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -42,6 +43,7 @@ class ReadAlongTextController {
 ///   the spoken word is on the screen again.
 /// * When the user taps a word, reading starts from that word.
 /// * Arabic and Urdu paragraphs are shown from right to left.
+/// * Bold text, headings, lists and code look like that. See [formatStyles].
 ///
 /// Without [markdown] and [parts] it shows what [readAlong] is reading. Use
 /// this with [AiReadAlong.speakStream].
@@ -59,6 +61,8 @@ class ReadAlongText extends StatefulWidget {
     this.style,
     this.wordStyle,
     this.sentenceStyle,
+    this.showFormats = true,
+    this.formatStyles = const {},
     this.paragraphSpacing = 12,
     this.autoScroll = true,
     this.tapToRead = true,
@@ -71,7 +75,8 @@ class ReadAlongText extends StatefulWidget {
   /// The reader that speaks the text.
   final AiReadAlong readAlong;
 
-  /// The text to show. Markdown symbols are removed. Plain text works too.
+  /// The text to show. Markdown symbols are not shown: `**bold**` is bold.
+  /// Plain text works too.
   /// Read it with [AiReadAlong.speakMarkdown].
   final String? markdown;
 
@@ -98,6 +103,22 @@ class ReadAlongText extends StatefulWidget {
   ///
   /// Some phones do not report single words. They show only this style.
   final TextStyle? sentenceStyle;
+
+  /// Shows bold text, headings, lists and code. With false, all text looks the
+  /// same.
+  final bool showFormats;
+
+  /// Changes how a format looks, for example the color of headings.
+  ///
+  /// ```dart
+  /// formatStyles: const {
+  ///   TextFormat.heading1: TextStyle(color: Color(0xFF00695C)),
+  /// }
+  /// ```
+  ///
+  /// Your style is added to the default one. For [TextFormat.listItem] it is
+  /// the style of the whole line.
+  final Map<TextFormat, TextStyle> formatStyles;
 
   /// The space between two paragraphs.
   final double paragraphSpacing;
@@ -350,9 +371,40 @@ class _ReadAlongTextState extends State<ReadAlongText> {
     );
   }
 
+  // The look of each format. Headings get bigger with the text.
+  Map<TextFormat, TextStyle> _formatStyles(TextStyle base) {
+    final size = base.fontSize ?? 14;
+    TextStyle heading(double scale) =>
+        TextStyle(fontSize: size * scale, fontWeight: FontWeight.bold);
+    final styles = {
+      TextFormat.bold: const TextStyle(fontWeight: FontWeight.bold),
+      TextFormat.italic: const TextStyle(fontStyle: FontStyle.italic),
+      TextFormat.strikethrough:
+          const TextStyle(decoration: TextDecoration.lineThrough),
+      TextFormat.code: const TextStyle(
+        fontFamily: 'monospace', // Android has it, an iPhone has Menlo
+        fontFamilyFallback: ['Menlo', 'Courier'],
+      ),
+      TextFormat.heading1: heading(1.5),
+      TextFormat.heading2: heading(1.3),
+      TextFormat.heading3: heading(1.15),
+      TextFormat.heading4: heading(1),
+      TextFormat.heading5: heading(1),
+      TextFormat.heading6: heading(1),
+    };
+    widget.formatStyles.forEach(
+      (format, style) =>
+          styles[format] = (styles[format] ?? const TextStyle()).merge(style),
+    );
+    return styles;
+  }
+
   @override
   Widget build(BuildContext context) {
     final base = DefaultTextStyle.of(context).style.merge(widget.style);
+    final formats = widget.showFormats
+        ? _formatStyles(base)
+        : const <TextFormat, TextStyle>{};
     // Light text means a dark page. This works with every design, not only
     // Material.
     final color = base.color;
@@ -377,17 +429,53 @@ class _ReadAlongTextState extends State<ReadAlongText> {
             padding: EdgeInsets.only(
               top: i > 0 && line.isNewParagraph ? widget.paragraphSpacing : 0,
             ),
-            child: _LineView(
-              line: line,
-              position: _position,
-              style: base,
-              wordStyle: word,
-              sentenceStyle: sentence,
-              onWordShown: _show,
-              onWordTap: widget.tapToRead ? _readFrom : null,
+            child: _withBlock(
+              line,
+              base.merge(formats[line.block]),
+              (style) => _LineView(
+                line: line,
+                position: _position,
+                style: style,
+                formatStyles: formats,
+                wordStyle: word,
+                sentenceStyle: sentence,
+                onWordShown: _show,
+                onWordTap: widget.tapToRead ? _readFrom : null,
+              ),
             ),
           ),
       ],
+    );
+  }
+
+  // Puts a dot in front of a list item, and tells a screen reader about a
+  // heading.
+  Widget _withBlock(
+    _Line line,
+    TextStyle style,
+    Widget Function(TextStyle style) build,
+  ) {
+    final block = widget.showFormats ? line.block : null;
+    if (block == null) return build(style);
+    if (block.isHeading) return Semantics(header: true, child: build(style));
+    return Directionality(
+      textDirection: line.direction ?? Directionality.of(context),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4, end: 8),
+            child: ExcludeSemantics(
+              child: RichText(
+                text: TextSpan(text: '•', style: style),
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
+              ),
+            ),
+          ),
+          Expanded(child: build(style)),
+        ],
+      ),
     );
   }
 }
@@ -401,6 +489,8 @@ class _Line {
 
   final bool isNewParagraph;
   final pieces = <_Piece>[];
+  final formats = <FormatRange>[]; // places in the text of this line
+  TextFormat? block; // a heading or a list item, or null
   String text = '';
   TextDirection? direction; // null = the direction of the app
 
@@ -411,7 +501,12 @@ class _Line {
       switch (part) {
         case Pause():
           sentence++;
-        case Words(:final text, :final script, :final textBefore):
+        case Words(
+            :final text,
+            :final script,
+            :final textBefore,
+            :final formats
+          ):
           final newLines = '\n'.allMatches(textBefore).length;
           if (lines.isEmpty || newLines > 0) {
             lines.add(_Line(newLines > 1));
@@ -424,6 +519,15 @@ class _Line {
           line.pieces.add(
             (part: i, sentence: sentence, start: start, end: line.text.length),
           );
+          for (final (start: from, :end, :format) in formats) {
+            if (format.isHeading || format == TextFormat.listItem) {
+              // Only the start of a line can say what the line is.
+              if (start == 0 && from == 0) line.block = format;
+            } else {
+              line.formats
+                  .add((start: start + from, end: start + end, format: format));
+            }
+          }
           // The first real letter decides the direction.
           line.direction ??= switch (script) {
             Script.arabic || Script.hebrew => TextDirection.rtl,
@@ -442,6 +546,7 @@ class _LineView extends StatefulWidget {
     required this.line,
     required this.position,
     required this.style,
+    required this.formatStyles,
     required this.wordStyle,
     required this.sentenceStyle,
     required this.onWordShown,
@@ -451,6 +556,7 @@ class _LineView extends StatefulWidget {
   final _Line line;
   final ValueListenable<_Position?> position;
   final TextStyle style;
+  final Map<TextFormat, TextStyle> formatStyles; // empty = show no formats
   final TextStyle wordStyle;
   final TextStyle sentenceStyle;
   final void Function(RenderBox line, Rect word) onWordShown;
@@ -567,25 +673,61 @@ class _LineViewState extends State<_LineView> {
   List<InlineSpan> _spans() {
     final text = widget.line.text;
     final marks = _marks;
-    if (marks == null) return [TextSpan(text: text)];
+    if (marks == null) return _formatted(0, text.length);
     final (:sentence, :word) = marks;
     return [
-      TextSpan(text: sentence.textBefore(text)),
+      ..._formatted(0, sentence.start),
       TextSpan(
         style: widget.sentenceStyle,
         children: word == null
-            ? [TextSpan(text: sentence.textInside(text))]
+            ? _formatted(sentence.start, sentence.end)
             : [
-                TextSpan(text: text.substring(sentence.start, word.start)),
+                ..._formatted(sentence.start, word.start),
                 TextSpan(
-                  text: word.textInside(text),
                   style: widget.wordStyle,
+                  children: _formatted(word.start, word.end, widget.wordStyle),
                 ),
-                TextSpan(text: text.substring(word.end, sentence.end)),
+                ..._formatted(word.end, sentence.end),
               ],
       ),
-      TextSpan(text: sentence.textAfter(text)),
+      ..._formatted(sentence.end, text.length),
     ];
+  }
+
+  // The text from [start] to [end], cut where a format starts or ends. The
+  // style [on] wins over the formats, so the spoken word keeps its color.
+  List<TextSpan> _formatted(int start, int end, [TextStyle? on]) {
+    final text = widget.line.text;
+    final formats = widget.formatStyles.isEmpty
+        ? const <FormatRange>[]
+        : [
+            for (final f in widget.line.formats)
+              if (f.start < end && f.end > start) f,
+          ];
+    if (formats.isEmpty) return [TextSpan(text: text.substring(start, end))];
+    final cuts = {
+      start,
+      end,
+      for (final f in formats) ...[max(f.start, start), min(f.end, end)],
+    }.toList()
+      ..sort();
+    return [
+      for (var i = 1; i < cuts.length; i++)
+        TextSpan(
+          text: text.substring(cuts[i - 1], cuts[i]),
+          style: _styleAt(formats, cuts[i - 1])?.merge(on),
+        ),
+    ];
+  }
+
+  TextStyle? _styleAt(List<FormatRange> formats, int place) {
+    TextStyle? style;
+    for (final f in formats) {
+      if (f.start > place || f.end <= place) continue;
+      final own = widget.formatStyles[f.format];
+      style = style?.merge(own) ?? own;
+    }
+    return style;
   }
 
   @override

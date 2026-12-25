@@ -18,6 +18,7 @@ import 'src/model/read_along_state.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
+import 'src/text/add_formats.dart';
 import 'src/text/emoji_hider.dart';
 import 'src/text/letter_count.dart';
 import 'src/text/long_text_cutter.dart';
@@ -26,7 +27,6 @@ import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
 import 'src/text/sentence_buffer.dart';
 import 'src/text/sentence_starts.dart';
-import 'src/text/text_cleaner.dart';
 import 'src/text/text_splitter.dart';
 
 export 'src/text/script.dart';
@@ -39,6 +39,7 @@ export 'src/model/read_along_state.dart';
 export 'src/model/voice_map.dart';
 export 'src/model/speech_exception.dart';
 export 'src/model/speech_part.dart';
+export 'src/model/text_format.dart';
 export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
@@ -625,8 +626,13 @@ class AiReadAlong implements ReadAlongFlutterApi {
       speakParts(partsOf(markdown), voiceMap: voiceMap);
 
   /// Cleans a Markdown text and cuts it into parts for [speakParts].
-  static List<SpeechPart> partsOf(String markdown) =>
-      const Segmenter().segment(const TextCleaner().clean(markdown));
+  ///
+  /// The parts remember what was bold, a heading and so on. See
+  /// [Words.formats].
+  static List<SpeechPart> partsOf(String markdown) {
+    final (:text, :formats) = MarkdownCleaner().add(markdown);
+    return addFormats(const Segmenter().segment(text), formats);
+  }
 
   /// Reads the [parts] one by one, each with the voice for its script.
   ///
@@ -848,11 +854,13 @@ class AiReadAlong implements ReadAlongFlutterApi {
   void _addSentence(String raw) {
     final left = raw.trimLeft();
     _gap += raw.substring(0, raw.length - left.length);
-    final text = _cleaner.add(raw);
+    final (:text, :formats) = _cleaner.add(raw);
     // Look at the whole answer so far: one sentence can be too short to know.
     _letters += LetterCount.of(text);
-    final parts =
-        const Segmenter().segmentAs(text, japanese: _letters.isJapanese);
+    final parts = addFormats(
+      const Segmenter().segmentAs(text, japanese: _letters.isJapanese),
+      formats,
+    );
     if (parts.isEmpty) return;
     final lines = '\n'.allMatches(_gap).length;
     if (_parts.isNotEmpty) {
@@ -870,7 +878,13 @@ class AiReadAlong implements ReadAlongFlutterApi {
     // The first part gets the gap in front of the sentence.
     final first = parts.first;
     if (first is Words) {
-      parts[0] = Words(first.text, first.script, first.languageTag, before);
+      parts[0] = Words(
+        first.text,
+        first.script,
+        first.languageTag,
+        before,
+        first.formats,
+      );
     }
     _parts.addAll(parts);
     _gap = raw.substring(raw.trimRight().length); // for the next sentence

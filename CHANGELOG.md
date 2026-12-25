@@ -1,3 +1,12 @@
+## 0.9.0
+
+**New**
+
+* `ReadAlongText` shows Markdown as you expect it: **bold**, *italic*, deleted text, code, headings and lists with dots. It works with streamed answers too.
+* `formatStyles` changes the look of each format. With `showFormats: false`, the text looks like before.
+* `Words.formats`: which pieces of a part are bold, a heading and so on, if you draw the text yourself.
+* Screen readers can jump from heading to heading.
+
 ## 0.8.0
 
 **New**

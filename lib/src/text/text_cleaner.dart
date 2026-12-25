@@ -12,5 +12,5 @@ class TextCleaner {
   /// * A web address becomes the name of the site: "dart.dev".
   /// * A table row becomes one line: `| Ali | 5 |` is "Ali, 5".
   /// * Code stays as it is, only the \` signs go away.
-  String clean(String input) => MarkdownCleaner().add(input);
+  String clean(String input) => MarkdownCleaner().add(input).text;
 }
