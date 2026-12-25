@@ -2,9 +2,30 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../ai_read_along.dart';
+import 'speech_errors.dart';
+
+/// Tells you if the user can see the spoken word, and scrolls back to it.
+///
+/// Give it to a [ReadAlongText]. `ReadAlongPlayBar` can show a button for it.
+/// Call [dispose] when your screen closes.
+class ReadAlongTextController {
+  final _isWordVisible = ValueNotifier(true);
+  _ReadAlongTextState? _text;
+
+  /// False when the user has scrolled away from the spoken word. Then you can
+  /// show a "back" button. It is true when nothing is read.
+  ValueListenable<bool> get isWordVisible => _isWordVisible;
+
+  /// Scrolls to the spoken word. After this, the text follows the voice again.
+  void showWord() => _text?._showWord();
+
+  /// Frees the controller. After this, you cannot use it again.
+  void dispose() => _isWordVisible.dispose();
+}
 
 /// Shows a text and highlights the word that [readAlong] is speaking.
 ///
@@ -34,6 +55,7 @@ class ReadAlongText extends StatefulWidget {
     this.markdown,
     this.parts,
     this.voiceMap = const VoiceMap(),
+    this.controller,
     this.style,
     this.wordStyle,
     this.sentenceStyle,
@@ -59,6 +81,9 @@ class ReadAlongText extends StatefulWidget {
 
   /// The voices to use when a tap starts the reading.
   final VoiceMap voiceMap;
+
+  /// Tells you if the user has scrolled away from the spoken word.
+  final ReadAlongTextController? controller;
 
   /// The style of the text. The default is the text style around the widget.
   final TextStyle? style;
@@ -106,11 +131,15 @@ class _ReadAlongTextState extends State<ReadAlongText> {
   bool _following = true;
   ScrollPosition? _scroll;
 
+  // Where the spoken word was the last time.
+  (RenderBox line, Rect word)? _shown;
+
   bool get _showsReader => widget.markdown == null && widget.parts == null;
 
   @override
   void initState() {
     super.initState();
+    widget.controller?._text = this;
     _listen();
     _loadParts();
   }
@@ -127,6 +156,11 @@ class _ReadAlongTextState extends State<ReadAlongText> {
   @override
   void didUpdateWidget(ReadAlongText old) {
     super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      if (old.controller?._text == this) old.controller?._text = null;
+      widget.controller?._text = this;
+      _tellController();
+    }
     if (old.readAlong != widget.readAlong) {
       _cancel();
       _listen();
@@ -141,6 +175,7 @@ class _ReadAlongTextState extends State<ReadAlongText> {
   @override
   void dispose() {
     _cancel();
+    if (widget.controller?._text == this) widget.controller?._text = null;
     _scroll?.removeListener(_onScroll);
     _position.dispose();
     super.dispose();
@@ -187,6 +222,8 @@ class _ReadAlongTextState extends State<ReadAlongText> {
     if (!_isOurText || part == null) {
       _position.value = null;
       _following = true; // the next reading scrolls again
+      _shown = null;
+      _tellController();
       return;
     }
     final word = widget.readAlong.currentWord;
@@ -199,29 +236,62 @@ class _ReadAlongTextState extends State<ReadAlongText> {
   void _onScroll() {
     // Only a finger changes this direction. Our own animation does not.
     if (_scroll?.userScrollDirection != ScrollDirection.idle) {
-      _following = false;
+      // Without a spoken word there is nothing to scroll away from.
+      _following = _position.value == null;
     }
+    _tellController();
+  }
+
+  // Tells the controller if the user can see the spoken word.
+  void _tellController() {
+    final controller = widget.controller;
+    if (controller == null) return;
+    final (line, word) = _shown ?? (null, null);
+    final isVisible = _position.value == null ||
+        line == null ||
+        word == null ||
+        !line.attached ||
+        // We scroll to the word by ourselves in a moment.
+        (_following && widget.autoScroll) ||
+        _isVisible(line, word);
+    if (isVisible == controller._isWordVisible.value) return;
+    // Other widgets listen to it, and they cannot change while Flutter builds.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _tellController();
+      });
+    } else {
+      controller._isWordVisible.value = isVisible;
+    }
+  }
+
+  // The scroll offset that puts [rect] of [line] at the top (0) or bottom (1).
+  double? _offsetFor(RenderBox line, Rect rect, double alignment) =>
+      RenderAbstractViewport.maybeOf(line)
+          ?.getOffsetToReveal(line, alignment, rect: rect)
+          .offset;
+
+  bool _isVisible(RenderBox line, Rect rect) {
+    final a = _offsetFor(line, rect, 0);
+    final b = _offsetFor(line, rect, 1);
+    final now = _scroll?.pixels;
+    if (a == null || b == null || now == null) return true; // cannot scroll
+    return a < b ? (now >= a && now <= b) : (now >= b && now <= a);
   }
 
   // A line tells us where the spoken word is, so we can scroll to it.
   void _show(RenderBox line, Rect word) {
-    final scroll = _scroll;
-    final viewport = RenderAbstractViewport.maybeOf(line);
-    if (!widget.autoScroll || scroll == null || viewport == null) return;
+    _shown = (line, word);
+    if (widget.autoScroll) _follow(line, word);
+    _tellController();
+  }
 
-    double offsetFor(Rect rect, double alignment) =>
-        viewport.getOffsetToReveal(line, alignment, rect: rect).offset;
-    bool isVisible(Rect rect) {
-      final a = offsetFor(rect, 0);
-      final b = offsetFor(rect, 1);
-      final now = scroll.pixels;
-      return a < b ? (now >= a && now <= b) : (now >= b && now <= a);
-    }
-
+  void _follow(RenderBox line, Rect word) {
     if (!_following) {
       // The user scrolled away. Follow again when the word is back in view.
-      final isDragging = scroll.isScrollingNotifier.value;
-      if (isDragging || !isVisible(word)) return;
+      final isDragging = _scroll?.isScrollingNotifier.value ?? false;
+      if (isDragging || !_isVisible(line, word)) return;
       _following = true;
     }
     // Keep one free line below and above the word.
@@ -231,9 +301,14 @@ class _ReadAlongTextState extends State<ReadAlongText> {
       word.right,
       word.bottom + word.height,
     );
-    if (isVisible(withSpace)) return;
-    final target = offsetFor(word, 0.25)
-        .clamp(scroll.minScrollExtent, scroll.maxScrollExtent);
+    if (!_isVisible(line, withSpace)) _scrollTo(line, word);
+  }
+
+  void _scrollTo(RenderBox line, Rect word) {
+    final scroll = _scroll;
+    final offset = _offsetFor(line, word, 0.25);
+    if (scroll == null || offset == null) return;
+    final target = offset.clamp(scroll.minScrollExtent, scroll.maxScrollExtent);
     if (target == scroll.pixels) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       scroll.jumpTo(target);
@@ -248,35 +323,31 @@ class _ReadAlongTextState extends State<ReadAlongText> {
     }
   }
 
-  Future<void> _readFrom(int part, int offset) async {
+  // The user wants to go back to the spoken word.
+  void _showWord() {
+    final (line, word) = _shown ?? (null, null);
+    if (_position.value == null || line == null || word == null) return;
+    if (!line.attached) return;
     _following = true;
-    try {
-      if (_isOurText) {
-        await widget.readAlong.speakFrom(part, offset: offset);
-      } else {
-        await widget.readAlong.speakParts(
-          _parts,
-          voiceMap: widget.voiceMap,
-          startPart: part,
-          startOffset: offset,
-        );
-      }
-    } on SpeechException catch (error, stack) {
-      final onError = widget.onError;
-      if (onError != null) {
-        onError(error);
-        return;
-      }
-      // Nobody handles it, so at least show it in the debug console.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ai_read_along',
-          context: ErrorDescription('while reading from the tapped word'),
-        ),
-      );
-    }
+    _scrollTo(line, word);
+    _tellController();
+  }
+
+  Future<void> _readFrom(int part, int offset) {
+    _following = true;
+    final reading = _isOurText
+        ? widget.readAlong.speakFrom(part, offset: offset)
+        : widget.readAlong.speakParts(
+            _parts,
+            voiceMap: widget.voiceMap,
+            startPart: part,
+            startOffset: offset,
+          );
+    return handleSpeechErrors(
+      reading,
+      onError: widget.onError,
+      action: 'while reading from the tapped word',
+    );
   }
 
   @override

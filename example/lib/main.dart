@@ -14,6 +14,8 @@ class DemoPage extends StatefulWidget {
 
 class _DemoPageState extends State<DemoPage> {
   final _readAlong = AiReadAlong();
+  // Connects the text with the "back to the word" button of the play bar.
+  final _textController = ReadAlongTextController();
   final _controller = TextEditingController(
     text:
         '# Learn Flutter\n\n'
@@ -38,11 +40,10 @@ class _DemoPageState extends State<DemoPage> {
   @override
   void dispose() {
     _readAlong.dispose(); // stops the voice when this screen closes
+    _textController.dispose();
     _controller.dispose();
     super.dispose();
   }
-
-  double _speed = 1; // where the slider is
 
   // Off = the Arabic text is shown, but the voice does not read it.
   bool _readArabic = true;
@@ -162,6 +163,7 @@ class _DemoPageState extends State<DemoPage> {
                   ReadAlongText(
                     readAlong: _readAlong,
                     voiceMap: _voiceMap,
+                    controller: _textController,
                     style: Theme.of(context).textTheme.titleLarge,
                     onError: _showMessage,
                   ),
@@ -177,22 +179,12 @@ class _DemoPageState extends State<DemoPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      const SizedBox(width: 8),
-                      Text('Speed ${_speed}x'),
-                      Expanded(
-                        child: Slider(
-                          value: _speed,
-                          min: AiReadAlong.minSpeed,
-                          max: AiReadAlong.maxSpeed,
-                          divisions: 6, // steps of 0.25
-                          onChanged: (value) => setState(() => _speed = value),
-                          // Only at the end, or the voice starts again all the time.
-                          onChangeEnd: (value) => _readAlong.speed = value,
-                        ),
-                      ),
-                    ],
+                  // The ready play bar of the package.
+                  ReadAlongPlayBar(
+                    readAlong: _readAlong,
+                    textController: _textController,
+                    onPlay: _speak,
+                    onError: _showMessage,
                   ),
                   // Wrap puts the buttons on a second line if the phone is narrow.
                   Wrap(
@@ -206,31 +198,6 @@ class _DemoPageState extends State<DemoPage> {
                       FilledButton.tonal(
                         onPressed: _speakStream,
                         child: const Text('Stream'),
-                      ),
-                      IconButton(
-                        onPressed: _readAlong.previousSentence,
-                        tooltip: 'Previous sentence',
-                        icon: const Icon(Icons.skip_previous),
-                      ),
-                      // One button that follows the voice. A phone call also
-                      // changes it.
-                      ValueListenableBuilder(
-                        valueListenable: _readAlong.state,
-                        builder: (context, state, _) => OutlinedButton(
-                          onPressed: state.isReading
-                              ? _readAlong.pause
-                              : state == ReadAlongState.paused
-                              ? () => _showError(_readAlong.resume())
-                              : null,
-                          child: Text(
-                            state == ReadAlongState.paused ? 'Resume' : 'Pause',
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: _readAlong.nextSentence,
-                        tooltip: 'Next sentence',
-                        icon: const Icon(Icons.skip_next),
                       ),
                       OutlinedButton(
                         onPressed: _readAlong.stop,

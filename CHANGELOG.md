@@ -7,6 +7,8 @@
 * `state`: one value to listen to: idle, preparing, speaking, paused, completed or failed. With `state.value.isReading` you can show a play or a pause button.
 * `error`: why the last reading failed.
 * `nextSentence()` and `previousSentence()`, also while the reading is paused.
+* `ReadAlongPlayBar`: a ready bar with play, pause, next and previous sentence, and speed. It works with every design and with screen readers.
+* `ReadAlongTextController`: tells you when the user has scrolled away from the spoken word, and scrolls back to it. `ReadAlongPlayBar` has a button for it.
 * `whenInBackground`: read on, pause or stop when the user leaves the app or locks the phone.
 * `SpeechError.audioBusy`: the voice cannot start during a phone call. The reading stays paused, so you can call `resume` later.
 

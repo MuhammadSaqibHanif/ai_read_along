@@ -43,6 +43,7 @@ export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
 export 'src/widget/missing_voice_dialog.dart';
+export 'src/widget/read_along_play_bar.dart';
 export 'src/widget/read_along_text.dart';
 
 /// The place of one spoken word: `text.substring(range.start, range.end)`.
