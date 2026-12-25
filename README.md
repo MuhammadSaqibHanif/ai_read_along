@@ -3,13 +3,17 @@
 [![pub package](https://img.shields.io/pub/v/ai_read_along.svg)](https://pub.dev/packages/ai_read_along)
 [![CI](https://github.com/MuhammadSaqibHanif/ai_read_along/actions/workflows/ci.yml/badge.svg)](https://github.com/MuhammadSaqibHanif/ai_read_along/actions/workflows/ci.yml)
 
-Text to speech that highlights every word while it speaks, with a ready widget.
+Text to speech that highlights every word while it speaks, with a ready text widget
+and play bar.
 It reads normal text, Markdown, and AI answers that are still arriving.
 
 ```dart
 ReadAlongText(readAlong: readAlong, markdown: text) // shows the text
 
-readAlong.speakMarkdown(text); // reads it aloud
+ReadAlongPlayBar( // play, pause, next and previous sentence, speed
+  readAlong: readAlong,
+  onPlay: () => readAlong.speakMarkdown(text),
+)
 ```
 
 <p align="center">
@@ -24,7 +28,8 @@ readAlong.speakMarkdown(text); // reads it aloud
 - **A voice per language:** English, Arabic, Hindi or Chinese in one text get their own
   voices. It knows 17 writing systems.
 - **Speed, pitch, volume and choice of voice:** change them while the voice reads.
-- **Pause and resume:** the voice continues from the same word.
+- **Pause and resume:** the voice continues from the same word, also after a phone call.
+- **Good with other sound:** music pauses while the voice reads, and plays again after.
 - **Help for missing voices:** a ready dialog helps the user to download one.
 
 It uses the voices of the phone (`TextToSpeech` on Android, `AVSpeechSynthesizer`
@@ -58,10 +63,12 @@ class ReadingPage extends StatefulWidget {
 
 class _ReadingPageState extends State<ReadingPage> {
   final readAlong = AiReadAlong();
+  final textController = ReadAlongTextController();
 
   @override
   void dispose() {
     readAlong.dispose(); // stops the voice
+    textController.dispose();
     super.dispose();
   }
 
@@ -70,11 +77,18 @@ class _ReadingPageState extends State<ReadingPage> {
     return Scaffold(
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: ReadAlongText(readAlong: readAlong, markdown: widget.text),
+        child: ReadAlongText(
+          readAlong: readAlong,
+          controller: textController,
+          markdown: widget.text,
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => readAlong.speakMarkdown(widget.text),
-        child: const Icon(Icons.volume_up),
+      bottomNavigationBar: SafeArea(
+        child: ReadAlongPlayBar(
+          readAlong: readAlong,
+          textController: textController,
+          onPlay: () => readAlong.speakMarkdown(widget.text),
+        ),
       ),
     );
   }
@@ -82,8 +96,9 @@ class _ReadingPageState extends State<ReadingPage> {
 ```
 
 Put `ReadAlongText` in a scroll view. If the user scrolls away, it waits until
-the spoken word is on the screen again. Arabic, Urdu and Hebrew paragraphs are shown
-from right to left.
+the spoken word is on the screen again. With the `textController`, the play bar then
+shows a button that goes back to the word. Arabic, Urdu and Hebrew paragraphs are
+shown from right to left.
 
 The widget shows the same clean text that the voice reads. A link becomes its text, a
 long web address becomes the name of the site, and a table row becomes one line.
@@ -120,7 +135,9 @@ await readAlong.speakStream(chunks);
 
 `pause()` keeps collecting new text, and `stop()` ends the stream at once.
 
-## Pause, speed and position
+## Control the voice
+
+`ReadAlongPlayBar` has a button for most of this. You can also do it yourself:
 
 ```dart
 await readAlong.pause();  // the highlight stays on the word
@@ -128,7 +145,26 @@ readAlong.resume();       // continues from the start of that word
 await readAlong.stop();   // ends the reading
 
 readAlong.speed = 1.5;    // from 0.5 to 2.0, also while it reads
+readAlong.nextSentence();
+readAlong.previousSentence(); // or starts this sentence again
 readAlong.speakFrom(3);   // jumps to part 3 of readAlong.parts
+```
+
+`state` tells you what the voice does now: idle, preparing, speaking, paused,
+completed or failed. For example, for your own play button:
+
+```dart
+ValueListenableBuilder(
+  valueListenable: readAlong.state,
+  builder: (context, state, _) => IconButton(
+    icon: Icon(state.isReading ? Icons.pause : Icons.play_arrow),
+    onPressed: state.isReading
+        ? readAlong.pause
+        : state == ReadAlongState.paused
+            ? readAlong.resume
+            : () => readAlong.speakMarkdown(text),
+  ),
+)
 ```
 
 iPhones have their own scale for the speed. The package uses measured values, so
@@ -136,6 +172,31 @@ iPhones have their own scale for the speed. The package uses measured values, so
 voice, and an iPhone cannot read slower than about 0.6.
 
 `speakMarkdown`, `speakStream` and `speak` complete when reading ends.
+
+## Phone calls, music and the background
+
+When a phone call comes, the voice pauses. After the call it goes on from the same
+word. Music and videos of other apps pause while the voice reads, and most of them go
+on after it. You can change this:
+
+```dart
+// Music gets quieter, but does not pause.
+readAlong.audioMode = ReadAlongAudioMode.duckOthers;
+
+// After a phone call, wait until the user presses play.
+readAlong.resumeAfterInterruption = false;
+
+// Pause when the user leaves the app or locks the phone.
+readAlong.whenInBackground = ReadAlongBackground.pause;
+```
+
+**Does your app have its own audio player?** Then use `ReadAlongAudioMode.manual`. The
+package never changes the sound settings of your app, and your app decides who plays.
+On Android, your app must then also pause the voice for a phone call.
+
+By default the package does nothing when the app goes to the background. To read on
+there, iOS needs the background mode "Audio", and Android 17 needs a foreground service
+in your app.
 
 ## Choose a voice
 
@@ -286,8 +347,8 @@ Hindi, Chinese and more.
 - [x] Speed, pitch, volume and choice of voice
 - [x] 17 writing systems
 - [x] Help the user to download a missing voice
-- [ ] Pause when a phone call comes, and work well with other sound in your app
-- [ ] Jump to the next or previous sentence, and a ready play bar
+- [x] Pause when a phone call comes, and work well with other sound
+- [x] Jump to the next or previous sentence, and a ready play bar
 - [ ] Read HTML, and keep bold text and headings on the screen
 
 Do you need something else? Please open an

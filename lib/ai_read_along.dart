@@ -260,7 +260,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
   ///   valueListenable: readAlong.state,
   ///   builder: (context, state, _) => IconButton(
   ///     icon: Icon(state.isReading ? Icons.pause : Icons.play_arrow),
-  ///     onPressed: state.isReading ? readAlong.pause : readAlong.resume,
+  ///     onPressed: state.isReading
+  ///         ? readAlong.pause
+  ///         : state == ReadAlongState.paused
+  ///             ? readAlong.resume
+  ///             : () => readAlong.speakMarkdown(text),
   ///   ),
   /// )
   /// ```
