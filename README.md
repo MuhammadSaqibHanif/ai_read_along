@@ -23,8 +23,9 @@ readAlong.speakMarkdown(text); // reads it aloud
   nobody hears "star star".
 - **A voice per language:** English, Arabic, Hindi or Chinese in one text get their own
   voices. It knows 17 writing systems.
-- **Speed, pause and resume:** the voice continues from the same word.
-- **Clear errors** when the phone has no voice for a language.
+- **Speed, pitch, volume and choice of voice:** change them while the voice reads.
+- **Pause and resume:** the voice continues from the same word.
+- **Help for missing voices:** a ready dialog helps the user to download one.
 
 It uses the voices of the phone (`TextToSpeech` on Android, `AVSpeechSynthesizer`
 on iOS). There is no server and no API key.
@@ -81,8 +82,12 @@ class _ReadingPageState extends State<ReadingPage> {
 ```
 
 Put `ReadAlongText` in a scroll view. If the user scrolls away, it waits until
-the spoken word is on the screen again. Arabic and Urdu paragraphs are shown from
-right to left.
+the spoken word is on the screen again. Arabic, Urdu and Hebrew paragraphs are shown
+from right to left.
+
+The widget shows the same clean text that the voice reads. A link becomes its text, a
+long web address becomes the name of the site, and a table row becomes one line.
+Emojis are shown, but not read.
 
 You can change the look, or turn parts off:
 
@@ -132,6 +137,20 @@ voice, and an iPhone cannot read slower than about 0.6.
 
 `speakMarkdown`, `speakStream` and `speak` complete when reading ends.
 
+## Choose a voice
+
+```dart
+final voices = await readAlong.voices(language: 'en');
+final offline = voices.where((v) => v.isInstalled && !v.needsInternet);
+readAlong.setVoice('en-US', offline.first.id);
+
+readAlong.pitch = 1.2;    // from 0.5 (low) to 2.0 (high)
+readAlong.volume = 0.5;   // from 0.0 to 1.0
+```
+
+You can change all of them while the voice reads. The package does not save them, so
+save the `id` in your app if the user should keep the voice.
+
 ## Mixed languages
 
 Every part of a text gets the voice for its writing system: Latin, Arabic, Cyrillic,
@@ -155,8 +174,8 @@ phone voice should not read Quran verses:
 const VoiceMap(skip: {Script.arabic})
 ```
 
-Not every phone has every voice. If one is missing, reading stops with a
-`SpeechException`. For AI answers it is often better to go on with the next part:
+If the phone has no voice for one part, reading stops with a `SpeechException`. For
+AI answers it is often better to go on with the next part:
 
 ```dart
 const VoiceMap(skipMissingVoices: true)
@@ -235,6 +254,9 @@ switch (await readAlong.voiceStatus('ur-PK')) {
   case VoiceStatus.notSupported:
     // The phone has no voice for this language.
 }
+
+// Bosnian and Croatian are close, so try both. Null means: none is ready.
+final tag = await readAlong.firstReadyLanguage(['bs-BA', 'hr-HR']);
 ```
 
 If the download screen does not open, the user can find it:
@@ -261,10 +283,12 @@ Hindi, Chinese and more.
 
 - [x] Word highlight, pause and resume, streamed answers, clear errors
 - [x] A ready widget: highlight, auto-scroll and tap a word to start
-- [x] Speed control
-- [ ] Help the user to download a missing voice
-- [ ] Pause when a phone call comes
-- [ ] Read HTML
+- [x] Speed, pitch, volume and choice of voice
+- [x] 17 writing systems
+- [x] Help the user to download a missing voice
+- [ ] Pause when a phone call comes, and work well with other sound in your app
+- [ ] Jump to the next or previous sentence, and a ready play bar
+- [ ] Read HTML, and keep bold text and headings on the screen
 
 Do you need something else? Please open an
 [issue](https://github.com/MuhammadSaqibHanif/ai_read_along/issues).
