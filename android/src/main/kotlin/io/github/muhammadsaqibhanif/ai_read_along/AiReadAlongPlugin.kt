@@ -36,6 +36,9 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
     // The "phone line" back to Dart (word events go through it).
     private var flutterApi: ReadAlongFlutterApi? = null
 
+    // Shares the sound with other apps. null = the plugin is not attached.
+    private var soundFocus: SoundFocus? = null
+
     // Messages to Dart must be sent from the main thread.
     private val mainThread = Handler(Looper.getMainLooper())
 
@@ -92,12 +95,19 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
         // Tell Pigeon: "this class does the work".
         ReadAlongHostApi.setUp(binding.binaryMessenger, this)
         flutterApi = ReadAlongFlutterApi(binding.binaryMessenger)
+        soundFocus = SoundFocus(
+            binding.applicationContext,
+            mainThread,
+            onLost = { flutterApi?.onAudioLost {} },
+            onBack = { flutterApi?.onAudioBack {} },
+        )
         // Start Android's voice engine. The lambda runs when it is ready.
         tts = TextToSpeech(binding.applicationContext) { status ->
             // "post" = do it a bit later, because `tts` may not be set yet.
             mainThread.post {
                 engineStatus = status
                 tts?.setOnUtteranceProgressListener(listener)
+                tts?.setAudioAttributes(SoundFocus.speechAttributes)
                 val work = waiting.toList()
                 waiting.clear()
                 work.forEach { it() }
@@ -143,6 +153,7 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
             val error = when {
                 support == TextToSpeech.LANG_MISSING_DATA -> "voice-not-installed"
                 support == TextToSpeech.LANG_NOT_SUPPORTED -> "language-not-supported"
+                soundFocus?.take(request.audioMode) == false -> "audio-busy"
                 engine.speak(
                     request.text,
                     TextToSpeech.QUEUE_FLUSH,
@@ -281,6 +292,10 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
         tts?.stop()
     }
 
+    override fun releaseAudio() {
+        soundFocus?.release()
+    }
+
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         ReadAlongHostApi.setUp(binding.binaryMessenger, null)
         mainThread.removeCallbacksAndMessages(null)
@@ -288,6 +303,8 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
         tts?.stop()
         tts?.shutdown()
         tts = null
+        soundFocus?.release()
+        soundFocus = null
         flutterApi = null
     }
 }

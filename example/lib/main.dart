@@ -207,13 +207,20 @@ class _DemoPageState extends State<DemoPage> {
                         onPressed: _speakStream,
                         child: const Text('Stream'),
                       ),
-                      OutlinedButton(
-                        onPressed: _readAlong.pause,
-                        child: const Text('Pause'),
-                      ),
-                      OutlinedButton(
-                        onPressed: () => _showError(_readAlong.resume()),
-                        child: const Text('Resume'),
+                      // One button that follows the voice. A phone call also
+                      // changes it.
+                      ValueListenableBuilder(
+                        valueListenable: _readAlong.state,
+                        builder: (context, state, _) => OutlinedButton(
+                          onPressed: state.isReading
+                              ? _readAlong.pause
+                              : state == ReadAlongState.paused
+                              ? () => _showError(_readAlong.resume())
+                              : null,
+                          child: Text(
+                            state == ReadAlongState.paused ? 'Resume' : 'Pause',
+                          ),
+                        ),
                       ),
                       OutlinedButton(
                         onPressed: _readAlong.stop,

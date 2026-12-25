@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'ai_read_along'
-  s.version          = '0.7.0'
+  s.version          = '0.8.0'
   s.summary          = 'Speaks text and AI answers with word highlight.'
   s.description      = <<-DESC
 Speaks text and streamed AI answers with the voice of the phone,

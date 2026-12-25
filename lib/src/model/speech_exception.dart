@@ -14,6 +14,10 @@ enum SpeechError {
   /// The voice needs the internet, but the phone could not reach it.
   noInternet,
 
+  /// Something else has the sound now, for example a phone call. The reading
+  /// is paused, so you can call `resume` later.
+  audioBusy,
+
   /// The voice started, but it failed while speaking.
   synthesisFailed,
 
@@ -46,6 +50,7 @@ class SpeechException implements Exception {
       'language-not-supported' => SpeechError.languageNotSupported,
       'engine-unavailable' => SpeechError.engineUnavailable,
       'no-internet' => SpeechError.noInternet,
+      'audio-busy' => SpeechError.audioBusy,
       'synthesis-failed' => SpeechError.synthesisFailed,
       _ => SpeechError.unknown,
     };

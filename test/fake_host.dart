@@ -7,7 +7,7 @@ class FakeHost extends ReadAlongHostApi {
   FakeHost({this.max = 4000, this.failWith});
 
   final int max;
-  final String? failWith;
+  String? failWith;
   final spoken = <SpeakRequest>[];
   int stops = 0;
 
@@ -20,6 +20,11 @@ class FakeHost extends ReadAlongHostApi {
 
   @override
   Future<void> stop() async => stops++;
+
+  int releases = 0;
+
+  @override
+  Future<void> releaseAudio() async => releases++;
 
   @override
   Future<int> maxInputLength() async => max;

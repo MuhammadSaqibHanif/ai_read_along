@@ -107,6 +107,22 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
+/// What happens to other sound, for example music, while the voice reads.
+enum ReadAlongAudioMode {
+  /// Other apps pause, and most of them go on when the reading ends.
+  pauseOthers,
+
+  /// Other apps play more quietly while the voice reads.
+  duckOthers,
+
+  /// Other apps play on as before.
+  mixWithOthers,
+
+  /// The package does not touch the sound settings. Use it if your app has its
+  /// own player, or a package like `audio_session`.
+  manual,
+}
+
 /// Can the phone speak a language now?
 enum VoiceStatus {
   /// The voice is on the phone.
@@ -129,6 +145,7 @@ class SpeakRequest {
     required this.pitch,
     required this.volume,
     this.voiceId,
+    required this.audioMode,
   });
 
   int utteranceId;
@@ -145,6 +162,8 @@ class SpeakRequest {
 
   String? voiceId;
 
+  ReadAlongAudioMode audioMode;
+
   List<Object?> _toList() {
     return <Object?>[
       utteranceId,
@@ -154,6 +173,7 @@ class SpeakRequest {
       pitch,
       volume,
       voiceId,
+      audioMode,
     ];
   }
 
@@ -171,6 +191,7 @@ class SpeakRequest {
       pitch: result[4]! as double,
       volume: result[5]! as double,
       voiceId: result[6] as String?,
+      audioMode: result[7]! as ReadAlongAudioMode,
     );
   }
 
@@ -189,7 +210,8 @@ class SpeakRequest {
         _deepEquals(speed, other.speed) &&
         _deepEquals(pitch, other.pitch) &&
         _deepEquals(volume, other.volume) &&
-        _deepEquals(voiceId, other.voiceId);
+        _deepEquals(voiceId, other.voiceId) &&
+        _deepEquals(audioMode, other.audioMode);
   }
 
   @override
@@ -275,14 +297,17 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is VoiceStatus) {
+    } else if (value is ReadAlongAudioMode) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is SpeakRequest) {
+    } else if (value is VoiceStatus) {
       buffer.putUint8(130);
+      writeValue(buffer, value.index);
+    } else if (value is SpeakRequest) {
+      buffer.putUint8(131);
       writeValue(buffer, value.encode());
     } else if (value is VoiceData) {
-      buffer.putUint8(131);
+      buffer.putUint8(132);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -294,10 +319,13 @@ class _PigeonCodec extends StandardMessageCodec {
     switch (type) {
       case 129:
         final value = readValue(buffer) as int?;
-        return value == null ? null : VoiceStatus.values[value];
+        return value == null ? null : ReadAlongAudioMode.values[value];
       case 130:
-        return SpeakRequest.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : VoiceStatus.values[value];
       case 131:
+        return SpeakRequest.decode(readValue(buffer)!);
+      case 132:
         return VoiceData.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -453,6 +481,24 @@ class ReadAlongHostApi {
       isNullValid: true,
     );
   }
+
+  Future<void> releaseAudio() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.releaseAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }
 
 abstract class ReadAlongFlutterApi {
@@ -463,6 +509,10 @@ abstract class ReadAlongFlutterApi {
   void onDone(int utteranceId);
 
   void onError(int utteranceId, String code, String message);
+
+  void onAudioLost();
+
+  void onAudioBack();
 
   static void setUp(
     ReadAlongFlutterApi? api, {
@@ -534,6 +584,48 @@ abstract class ReadAlongFlutterApi {
           final String arg_message = args[2]! as String;
           try {
             api.onError(arg_utteranceId, arg_code, arg_message);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+                error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onAudioLost$messageChannelSuffix',
+          pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          try {
+            api.onAudioLost();
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+                error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onAudioBack$messageChannelSuffix',
+          pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          try {
+            api.onAudioBack();
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

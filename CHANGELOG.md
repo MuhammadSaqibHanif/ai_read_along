@@ -1,3 +1,23 @@
+## 0.8.0
+
+**New**
+
+* Phone calls: the voice pauses, and goes on from the same word when the call ends. With `resumeAfterInterruption = false` it stays paused.
+* `audioMode`: music pauses while the voice reads (the default), gets quieter, or plays on. With `ReadAlongAudioMode.manual` the package never changes the sound settings of your app. Use it if your app has its own player.
+* `state`: one value to listen to: idle, preparing, speaking, paused, completed or failed. With `state.value.isReading` you can show a play or a pause button.
+* `error`: why the last reading failed.
+* `SpeechError.audioBusy`: the voice cannot start during a phone call. The reading stays paused, so you can call `resume` later.
+
+**Fixed**
+
+* Android: music did not stop, so it played together with the voice.
+* iOS: other apps could not go on with their music after the reading, and your app did not get its own sound settings back.
+* iOS: the voice stops when Flutter closes, like on Android.
+
+**Changed**
+
+* `SpeechError` has a new value. If your code has a `switch` over `SpeechError`, add a `_` case.
+
 ## 0.7.0
 
 **New**

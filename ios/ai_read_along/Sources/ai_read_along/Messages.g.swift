@@ -178,6 +178,19 @@ func deepHashMessages(value: Any?, hasher: inout Hasher) {
 }
 
 
+/// What happens to other sound, for example music, while the voice reads.
+enum ReadAlongAudioMode: Int {
+  /// Other apps pause, and most of them go on when the reading ends.
+  case pauseOthers = 0
+  /// Other apps play more quietly while the voice reads.
+  case duckOthers = 1
+  /// Other apps play on as before.
+  case mixWithOthers = 2
+  /// The package does not touch the sound settings. Use it if your app has its
+  /// own player, or a package like `audio_session`.
+  case manual = 3
+}
+
 /// Can the phone speak a language now?
 enum VoiceStatus: Int {
   /// The voice is on the phone.
@@ -198,6 +211,7 @@ struct SpeakRequest: Hashable {
   var pitch: Double
   var volume: Double
   var voiceId: String? = nil
+  var audioMode: ReadAlongAudioMode
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -209,6 +223,7 @@ struct SpeakRequest: Hashable {
     let pitch = pigeonVar_list[4] as! Double
     let volume = pigeonVar_list[5] as! Double
     let voiceId: String? = nilOrValue(pigeonVar_list[6])
+    let audioMode = pigeonVar_list[7] as! ReadAlongAudioMode
 
     return SpeakRequest(
       utteranceId: utteranceId,
@@ -217,7 +232,8 @@ struct SpeakRequest: Hashable {
       speed: speed,
       pitch: pitch,
       volume: volume,
-      voiceId: voiceId
+      voiceId: voiceId,
+      audioMode: audioMode
     )
   }
   func toList() -> [Any?] {
@@ -229,13 +245,14 @@ struct SpeakRequest: Hashable {
       pitch,
       volume,
       voiceId,
+      audioMode,
     ]
   }
   static func == (lhs: SpeakRequest, rhs: SpeakRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.utteranceId, rhs.utteranceId) && deepEqualsMessages(lhs.text, rhs.text) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.speed, rhs.speed) && deepEqualsMessages(lhs.pitch, rhs.pitch) && deepEqualsMessages(lhs.volume, rhs.volume) && deepEqualsMessages(lhs.voiceId, rhs.voiceId)
+    return deepEqualsMessages(lhs.utteranceId, rhs.utteranceId) && deepEqualsMessages(lhs.text, rhs.text) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.speed, rhs.speed) && deepEqualsMessages(lhs.pitch, rhs.pitch) && deepEqualsMessages(lhs.volume, rhs.volume) && deepEqualsMessages(lhs.voiceId, rhs.voiceId) && deepEqualsMessages(lhs.audioMode, rhs.audioMode)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -247,6 +264,7 @@ struct SpeakRequest: Hashable {
     deepHashMessages(value: pitch, hasher: &hasher)
     deepHashMessages(value: volume, hasher: &hasher)
     deepHashMessages(value: voiceId, hasher: &hasher)
+    deepHashMessages(value: audioMode, hasher: &hasher)
   }
 }
 
@@ -312,12 +330,18 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
     case 129:
       let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
       if let enumResultAsInt = enumResultAsInt {
-        return VoiceStatus(rawValue: enumResultAsInt)
+        return ReadAlongAudioMode(rawValue: enumResultAsInt)
       }
       return nil
     case 130:
-      return SpeakRequest.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return VoiceStatus(rawValue: enumResultAsInt)
+      }
+      return nil
     case 131:
+      return SpeakRequest.fromList(self.readValue() as! [Any?])
+    case 132:
       return VoiceData.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -327,14 +351,17 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
 
 private class MessagesPigeonCodecWriter: FlutterStandardWriter {
   override func writeValue(_ value: Any) {
-    if let value = value as? VoiceStatus {
+    if let value = value as? ReadAlongAudioMode {
       super.writeByte(129)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SpeakRequest {
+    } else if let value = value as? VoiceStatus {
       super.writeByte(130)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SpeakRequest {
+      super.writeByte(131)
       super.writeValue(value.toList())
     } else if let value = value as? VoiceData {
-      super.writeByte(131)
+      super.writeByte(132)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -366,6 +393,7 @@ protocol ReadAlongHostApi {
   func openVoiceDownload(completion: @escaping (Result<Bool, Error>) -> Void)
   func maxInputLength() throws -> Int64
   func stop() throws
+  func releaseAudio() throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -481,6 +509,19 @@ class ReadAlongHostApiSetup {
     } else {
       stopChannel.setMessageHandler(nil)
     }
+    let releaseAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.releaseAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      releaseAudioChannel.setMessageHandler { _, reply in
+        do {
+          try api.releaseAudio()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      releaseAudioChannel.setMessageHandler(nil)
+    }
   }
 }
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
@@ -488,6 +529,8 @@ protocol ReadAlongFlutterApiProtocol {
   func onWordRange(utteranceId utteranceIdArg: Int64, start startArg: Int64, end endArg: Int64, completion: @escaping (Result<Void, PigeonError>) -> Void)
   func onDone(utteranceId utteranceIdArg: Int64, completion: @escaping (Result<Void, PigeonError>) -> Void)
   func onError(utteranceId utteranceIdArg: Int64, code codeArg: String, message messageArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void)
+  func onAudioLost(completion: @escaping (Result<Void, PigeonError>) -> Void)
+  func onAudioBack(completion: @escaping (Result<Void, PigeonError>) -> Void)
 }
 class ReadAlongFlutterApi: ReadAlongFlutterApiProtocol {
   private let binaryMessenger: FlutterBinaryMessenger
@@ -539,6 +582,42 @@ class ReadAlongFlutterApi: ReadAlongFlutterApiProtocol {
     let channelName: String = "dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onError\(messageChannelSuffix)"
     let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
     channel.sendMessage([utteranceIdArg, codeArg, messageArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+  func onAudioLost(completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onAudioLost\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage(nil) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+  func onAudioBack(completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onAudioBack\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage(nil) { response in
       guard let listResponse = response as? [Any?] else {
         completion(.failure(createConnectionError(withChannelName: channelName)))
         return

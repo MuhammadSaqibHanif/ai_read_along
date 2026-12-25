@@ -195,6 +195,27 @@ class FlutterError (
   val details: Any? = null
 ) : RuntimeException()
 
+/** What happens to other sound, for example music, while the voice reads. */
+enum class ReadAlongAudioMode(val raw: Int) {
+  /** Other apps pause, and most of them go on when the reading ends. */
+  PAUSE_OTHERS(0),
+  /** Other apps play more quietly while the voice reads. */
+  DUCK_OTHERS(1),
+  /** Other apps play on as before. */
+  MIX_WITH_OTHERS(2),
+  /**
+   * The package does not touch the sound settings. Use it if your app has its
+   * own player, or a package like `audio_session`.
+   */
+  MANUAL(3);
+
+  companion object {
+    fun ofRaw(raw: Int): ReadAlongAudioMode? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 /** Can the phone speak a language now? */
 enum class VoiceStatus(val raw: Int) {
   /** The voice is on the phone. */
@@ -222,7 +243,8 @@ data class SpeakRequest (
   val speed: Double,
   val pitch: Double,
   val volume: Double,
-  val voiceId: String? = null
+  val voiceId: String? = null,
+  val audioMode: ReadAlongAudioMode
 )
  {
   companion object {
@@ -234,7 +256,8 @@ data class SpeakRequest (
       val pitch = pigeonVar_list[4] as Double
       val volume = pigeonVar_list[5] as Double
       val voiceId = pigeonVar_list[6] as String?
-      return SpeakRequest(utteranceId, text, languageTag, speed, pitch, volume, voiceId)
+      val audioMode = pigeonVar_list[7] as ReadAlongAudioMode
+      return SpeakRequest(utteranceId, text, languageTag, speed, pitch, volume, voiceId, audioMode)
     }
   }
   fun toList(): List<Any?> {
@@ -246,6 +269,7 @@ data class SpeakRequest (
       pitch,
       volume,
       voiceId,
+      audioMode,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -256,7 +280,7 @@ data class SpeakRequest (
       return true
     }
     val other = other as SpeakRequest
-    return MessagesPigeonUtils.deepEquals(this.utteranceId, other.utteranceId) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.speed, other.speed) && MessagesPigeonUtils.deepEquals(this.pitch, other.pitch) && MessagesPigeonUtils.deepEquals(this.volume, other.volume) && MessagesPigeonUtils.deepEquals(this.voiceId, other.voiceId)
+    return MessagesPigeonUtils.deepEquals(this.utteranceId, other.utteranceId) && MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.speed, other.speed) && MessagesPigeonUtils.deepEquals(this.pitch, other.pitch) && MessagesPigeonUtils.deepEquals(this.volume, other.volume) && MessagesPigeonUtils.deepEquals(this.voiceId, other.voiceId) && MessagesPigeonUtils.deepEquals(this.audioMode, other.audioMode)
   }
 
   override fun hashCode(): Int {
@@ -268,6 +292,7 @@ data class SpeakRequest (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.pitch)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.volume)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.voiceId)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.audioMode)
     return result
   }
 }
@@ -330,15 +355,20 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          VoiceStatus.ofRaw(it.toInt())
+          ReadAlongAudioMode.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
+        return (readValue(buffer) as Long?)?.let {
+          VoiceStatus.ofRaw(it.toInt())
+        }
+      }
+      131.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           SpeakRequest.fromList(it)
         }
       }
-      131.toByte() -> {
+      132.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           VoiceData.fromList(it)
         }
@@ -348,16 +378,20 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is VoiceStatus -> {
+      is ReadAlongAudioMode -> {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is SpeakRequest -> {
+      is VoiceStatus -> {
         stream.write(130)
+        writeValue(stream, value.raw.toLong())
+      }
+      is SpeakRequest -> {
+        stream.write(131)
         writeValue(stream, value.toList())
       }
       is VoiceData -> {
-        stream.write(131)
+        stream.write(132)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -375,6 +409,7 @@ interface ReadAlongHostApi {
   fun openVoiceDownload(callback: (Result<Boolean>) -> Unit)
   fun maxInputLength(): Long
   fun stop()
+  fun releaseAudio()
 
   companion object {
     /** The codec used by ReadAlongHostApi. */
@@ -511,6 +546,22 @@ interface ReadAlongHostApi {
           channel.setMessageHandler(null)
         }
       }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ai_read_along.ReadAlongHostApi.releaseAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.releaseAudio()
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
     }
   }
 }
@@ -562,6 +613,40 @@ class ReadAlongFlutterApi(private val binaryMessenger: BinaryMessenger, private 
     val channelName = "dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onError$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(utteranceIdArg, codeArg, messageArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  fun onAudioLost(callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onAudioLost$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(null) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  fun onAudioBack(callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.ai_read_along.ReadAlongFlutterApi.onAudioBack$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(null) {
       if (it is List<*>) {
         if (it.size > 1) {
           callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))

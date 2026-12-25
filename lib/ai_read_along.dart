@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import 'src/messages.g.dart';
 import 'src/model/phone_voice.dart';
+import 'src/model/read_along_state.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
@@ -28,8 +29,9 @@ import 'src/text/text_splitter.dart';
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
 export 'src/text/sentence_buffer.dart';
-export 'src/messages.g.dart' show VoiceStatus;
+export 'src/messages.g.dart' show ReadAlongAudioMode, VoiceStatus;
 export 'src/model/phone_voice.dart';
+export 'src/model/read_along_state.dart';
 export 'src/model/voice_map.dart';
 export 'src/model/speech_exception.dart';
 export 'src/model/speech_part.dart';
@@ -74,6 +76,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   // The phone has one voice, so one object at a time gets its events.
   static AiReadAlong? _owner;
   bool _disposed = false;
+  bool _closing = false; // the screen closes, so nobody needs the state
 
   void _takeVoice() {
     if (_disposed) throw StateError('AiReadAlong was used after dispose()');
@@ -94,6 +97,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   /// object again.
   Future<void> dispose() async {
     if (_disposed) return;
+    _closing = true;
     final stopped = stop();
     _disposed = true;
     await stopped;
@@ -108,6 +112,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
       _partsChanged.close(),
       _partStarts.close(),
     ]);
+    _state.dispose();
   }
 
   /// Asks the phone if it knows [languageTag], for example `ur-PK`.
@@ -240,6 +245,72 @@ class AiReadAlong implements ReadAlongFlutterApi {
   bool _pausedInWords = false;
   int _resumePart = 0;
   int _resumeOffset = 0;
+
+  /// What the voice does now: reading, paused, finished and so on.
+  ///
+  /// ```dart
+  /// ValueListenableBuilder(
+  ///   valueListenable: readAlong.state,
+  ///   builder: (context, state, _) => IconButton(
+  ///     icon: Icon(state.isReading ? Icons.pause : Icons.play_arrow),
+  ///     onPressed: state.isReading ? readAlong.pause : readAlong.resume,
+  ///   ),
+  /// )
+  /// ```
+  ValueListenable<ReadAlongState> get state => _state;
+  final _state = ValueNotifier(ReadAlongState.idle);
+
+  void _setState(ReadAlongState value) {
+    if (!_closing) _state.value = value;
+  }
+
+  /// Why the last reading failed, or null. A new reading clears it.
+  ///
+  /// The method that started the reading throws the same error.
+  SpeechException? get error => _error;
+  SpeechException? _error;
+
+  /// What happens to other sound, for example music, while the voice reads.
+  ///
+  /// Use [ReadAlongAudioMode.manual] if your app has its own audio player. Then
+  /// the package never changes the sound settings of your app. A change works
+  /// from the next sentence.
+  ///
+  /// On Android, the phone tells us about a phone call only with
+  /// [ReadAlongAudioMode.pauseOthers] and [ReadAlongAudioMode.duckOthers].
+  ReadAlongAudioMode audioMode = ReadAlongAudioMode.pauseOthers;
+
+  /// True if the voice goes on by itself after a phone call or another short
+  /// sound. With false, it stays paused until you call [resume].
+  bool resumeAfterInterruption = true;
+
+  // True if the phone paused us, not the user.
+  bool _interrupted = false;
+
+  /// The phone calls this when something else needs the sound, for example a
+  /// phone call. Do not call it yourself.
+  @override
+  @visibleForTesting
+  void onAudioLost() {
+    if (!_playing || _paused) return;
+    unawaited(pause());
+    _interrupted = true;
+  }
+
+  /// The phone calls this when the sound is free again. Do not call it yourself.
+  @override
+  @visibleForTesting
+  void onAudioBack() {
+    final goOn = _interrupted && _paused && resumeAfterInterruption;
+    _interrupted = false;
+    // Nobody waits for this reading, so [state] and [error] report a problem.
+    if (goOn) resume().ignore();
+  }
+
+  // Other apps can have the sound again. If this fails, reading still worked.
+  void _releaseAudio() {
+    if (_owner == this) _host.releaseAudio().ignore();
+  }
 
   /// The slowest [speed].
   static const double minSpeed = 0.5;
@@ -400,9 +471,12 @@ class AiReadAlong implements ReadAlongFlutterApi {
         pitch: _pitch,
         volume: _volume,
         voiceId: _voiceIds[languageTag.toLowerCase()],
+        audioMode: audioMode,
       ),
     )
-        .catchError((Object e, StackTrace s) {
+        .then((_) {
+      if (id == _utterance) _setState(ReadAlongState.speaking);
+    }).catchError((Object e, StackTrace s) {
       if (speaking.isCompleted) return;
       final error = e is PlatformException
           ? SpeechException.fromPlatform(e, languageTag: languageTag)
@@ -434,13 +508,19 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _stopReadingStream();
     _stopped = true;
     _paused = false; // a stopped answer cannot be resumed
+    _interrupted = false;
     _streaming = false;
     _playing = false; // so pause() right after stop() does nothing
     _clearPosition();
     _endUtterance();
     _notify();
+    _setState(ReadAlongState.idle);
     // Never stop a voice that belongs to another object.
-    if (_owner == this) await _host.stop();
+    if (_owner == this) {
+      final stopped = _host.stop();
+      _releaseAudio();
+      await stopped;
+    }
     if (wasReading && !_done.isClosed) _done.add(null);
   }
 
@@ -689,6 +769,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
   ///
   /// Does nothing when nothing is speaking.
   Future<void> pause() async {
+    _interrupted = false; // the user paused, so do not go on by ourselves
     if (!_playing || _paused) return; // nothing is speaking, nothing to pause
     _paused = true;
     _stopped = true;
@@ -704,6 +785,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     // Wake the loop, but do NOT send done: the highlight stays on the word.
     _endUtterance();
     _notify();
+    _setState(ReadAlongState.paused);
     if (_owner == this) await _host.stop();
   }
 
@@ -721,7 +803,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _stopped = false;
     _paused = false;
     _playing = true;
+    _interrupted = false;
+    _error = null;
+    _setState(ReadAlongState.preparing);
     var ended = false; // true when we read to the end, or failed
+    var failed = false;
     var onlySkipped = false; // true if we only skipped since the last pause
     var spoke = false;
     SpeechException? firstMissing; // for VoiceMap.skipMissingVoices
@@ -741,6 +827,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
           // Wait for the next sentence. A pause here continues at part i.
           _currentPart = i - 1;
           _pausedInWords = false;
+          _setState(ReadAlongState.preparing);
           await _waitForMore();
           continue;
         }
@@ -804,8 +891,18 @@ class AiReadAlong implements ReadAlongFlutterApi {
         }
         i++;
       }
-    } catch (_) {
-      ended = true;
+    } catch (e) {
+      if (myRun == _runId && e is SpeechException) {
+        _error = e;
+        if (e.error == SpeechError.audioBusy) {
+          // For example a phone call: keep the word, so the user can go on.
+          _paused = true;
+          _resumePart = _currentPart;
+          _resumeOffset = _lastStart;
+          rethrow;
+        }
+      }
+      ended = failed = true;
       rethrow;
     } finally {
       // Only the newest loop cleans up.
@@ -817,7 +914,15 @@ class AiReadAlong implements ReadAlongFlutterApi {
           _offset = 0;
           _lastStart = 0;
         }
-        if (ended) _clearPosition();
+        if (ended) {
+          _clearPosition();
+          _releaseAudio();
+          _setState(
+            failed ? ReadAlongState.failed : ReadAlongState.completed,
+          );
+        } else if (_paused) {
+          _setState(ReadAlongState.paused);
+        }
         if (ended && !_done.isClosed) _done.add(null);
       }
     }

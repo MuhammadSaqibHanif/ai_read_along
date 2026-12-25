@@ -12,6 +12,7 @@ final class TaggedUtterance: AVSpeechUtterance {
 // It is also the delegate of the speech engine, so iOS tells it which word is spoken.
 public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpeechSynthesizerDelegate {
   private let synthesizer = AVSpeechSynthesizer()
+  private let sound = SoundSession()
   // The "phone line" back to Dart (word events go through it).
   private var flutterApi: ReadAlongFlutterApi?
 
@@ -21,6 +22,17 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
     ReadAlongHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
     instance.flutterApi = ReadAlongFlutterApi(binaryMessenger: registrar.messenger())
     instance.synthesizer.delegate = instance
+    instance.sound.onLost = { [weak instance] in instance?.flutterApi?.onAudioLost { _ in } }
+    instance.sound.onBack = { [weak instance] in instance?.flutterApi?.onAudioBack { _ in } }
+    // Only after "publish" does Flutter call detachFromEngine.
+    registrar.publish(instance)
+  }
+
+  // Flutter closes, but the app can go on without it. Then nobody could stop the voice.
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    flutterApi = nil
+    synthesizer.stopSpeaking(at: .immediate)
+    sound.giveBack()
   }
 
   // Dart asks: speak this text.
@@ -37,9 +49,12 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
             details: nil)))
       return
     }
-    // Let the voice play even when the phone is in silent mode.
-    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-    try? AVAudioSession.sharedInstance().setActive(true)
+    guard sound.take(request.audioMode) else {
+      completion(
+        .failure(
+          PigeonError(code: "audio-busy", message: "Another app has the sound", details: nil)))
+      return
+    }
 
     let utterance = TaggedUtterance(string: request.text)
     utterance.id = request.utteranceId
@@ -122,6 +137,11 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
     synthesizer.stopSpeaking(at: .immediate)
   }
 
+  // Dart says: the reading has ended.
+  func releaseAudio() throws {
+    sound.release()
+  }
+
   // Sends one event to Dart, on the main thread.
   private func send(
     _ utterance: AVSpeechUtterance, _ event: @escaping (ReadAlongFlutterApi, Int64) -> Void
@@ -153,13 +173,16 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
   }
 
   // After our own stop, Dart ignores this id. So this error reaches
-  // the app only when iOS itself stopped the voice.
+  // the app only when iOS itself stopped the voice. We wait a little, because a
+  // phone call also ends here, and then Dart first hears about the call.
   public func speechSynthesizer(
     _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
   ) {
-    send(utterance) { api, id in
-      api.onError(utteranceId: id, code: "synthesis-failed", message: "iOS stopped the voice") {
-        _ in
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+      self.send(utterance) { api, id in
+        api.onError(utteranceId: id, code: "synthesis-failed", message: "iOS stopped the voice") {
+          _ in
+        }
       }
     }
   }

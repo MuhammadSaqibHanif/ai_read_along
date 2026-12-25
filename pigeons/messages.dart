@@ -21,6 +21,7 @@ class SpeakRequest {
     required this.pitch,
     required this.volume,
     required this.voiceId,
+    required this.audioMode,
   });
   // A new number for every request. Every event brings it back,
   // so a late event of an old text cannot move the new highlight.
@@ -31,6 +32,23 @@ class SpeakRequest {
   double pitch; // 1.0 = normal, 2.0 = high, 0.5 = low
   double volume; // 0.0 to 1.0
   String? voiceId; // null = the phone chooses
+  ReadAlongAudioMode audioMode;
+}
+
+/// What happens to other sound, for example music, while the voice reads.
+enum ReadAlongAudioMode {
+  /// Other apps pause, and most of them go on when the reading ends.
+  pauseOthers,
+
+  /// Other apps play more quietly while the voice reads.
+  duckOthers,
+
+  /// Other apps play on as before.
+  mixWithOthers,
+
+  /// The package does not touch the sound settings. Use it if your app has its
+  /// own player, or a package like `audio_session`.
+  manual,
 }
 
 /// Can the phone speak a language now?
@@ -80,6 +98,8 @@ abstract class ReadAlongHostApi {
   bool openVoiceDownload();
   int maxInputLength();
   void stop();
+  // The reading has ended: other apps can have the sound again.
+  void releaseAudio();
 }
 
 // The phone calls Dart (word highlight comes from here).
@@ -88,4 +108,8 @@ abstract class ReadAlongFlutterApi {
   void onWordRange(int utteranceId, int start, int end);
   void onDone(int utteranceId);
   void onError(int utteranceId, String code, String message);
+  // Something else needs the sound, for example a phone call.
+  void onAudioLost();
+  // It is over, and we may read again.
+  void onAudioBack();
 }
