@@ -4,6 +4,8 @@
 
 * 15 more writing systems, each with its own voice: Russian, Greek, Hebrew, Hindi, Bengali, Punjabi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Thai, Chinese, Japanese and Korean. Before, the English voice tried to read them.
 * `VoiceMap(skipMissingVoices: true)`: if the phone has no voice for one language, the voice goes on with the next part.
+* `showMissingVoiceDialog`: a ready dialog that helps the user to get a missing voice. It opens the download screen on Android, and closes by itself when the voice is ready. You can change all words.
+* `SpeechException.isVoiceMissing`: true if only the voice for this language is missing.
 * `voiceStatus(languageTag)`: is the voice ready, does it need a download, or is it not supported?
 * `openVoiceDownload()`: opens the download screen on Android.
 * `voices()`: the list of voices on the phone, with quality and "needs internet".

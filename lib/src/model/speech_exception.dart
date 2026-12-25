@@ -27,8 +27,8 @@ enum SpeechError {
 /// try {
 ///   await readAlong.speak('سلام', languageTag: 'ur-PK');
 /// } on SpeechException catch (e) {
-///   if (e.error == SpeechError.voiceNotInstalled) {
-///     // Ask the user to download the voice.
+///   if (e.isVoiceMissing) {
+///     // Help the user, for example with showMissingVoiceDialog.
 ///   }
 /// }
 /// ```
@@ -54,6 +54,16 @@ class SpeechException implements Exception {
 
   /// What went wrong.
   final SpeechError error;
+
+  /// True if only this language has a problem: its voice is not on the phone.
+  /// Then `showMissingVoiceDialog` can help the user.
+  bool get isVoiceMissing => switch (error) {
+        SpeechError.voiceNotInstalled ||
+        SpeechError.languageNotSupported ||
+        SpeechError.noInternet =>
+          true,
+        _ => false,
+      };
 
   /// The language we asked for, for example `ur-PK`.
   final String? languageTag;

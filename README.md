@@ -201,27 +201,47 @@ For a text with more parts, use `partRanges`, `partStarts`, `parts` and
 
 ## When a voice is missing
 
-Not every phone has every voice. For example, iPhones usually have no Urdu
-voice. Ask first, or catch the error:
+Not every phone has every voice. The package has a ready dialog for this. On Android
+it opens the download screen and closes by itself when the voice is ready. On an
+iPhone it tells the user where to look.
 
 ```dart
-if (!await readAlong.isLanguageAvailable('ur-PK')) {
-  // Hide the button, or tell the user.
-}
-
 try {
-  await readAlong.speak(text, languageTag: 'ur-PK');
+  await readAlong.speakMarkdown(text);
 } on SpeechException catch (e) {
-  switch (e.error) {
-    case SpeechError.voiceNotInstalled:
-      // Android: ask the user to download the voice in the phone settings.
-    case SpeechError.languageNotSupported:
-      // The phone has no voice for this language.
-    default:
-      // e.message has the details.
+  if (e.isVoiceMissing && context.mounted) {
+    final isReady = await showMissingVoiceDialog(
+      context,
+      readAlong: readAlong,
+      languageTag: e.languageTag!,
+    );
+    // If isReady is true, you can read again.
   }
+  // e.error and e.message have the details.
 }
 ```
+
+Change the words with `texts: MissingVoiceTexts(...)`, for example for another
+language. To make your own dialog, use `voiceStatus` and `openVoiceDownload`.
+
+You can also ask before you read:
+
+```dart
+switch (await readAlong.voiceStatus('ur-PK')) {
+  case VoiceStatus.ready:
+    // The voice is on the phone.
+  case VoiceStatus.needsDownload:
+    // Android: the user must download it. Some phones can already read online.
+  case VoiceStatus.notSupported:
+    // The phone has no voice for this language.
+}
+```
+
+If the download screen does not open, the user can find it:
+
+* **Android:** search for "text-to-speech" in the phone settings.
+* **iPhone:** Settings > Accessibility > Read & Speak > Voices. Before iOS 26 it is
+  called Spoken Content.
 
 ## Only the text tools
 

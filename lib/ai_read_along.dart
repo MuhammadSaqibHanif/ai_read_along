@@ -36,6 +36,7 @@ export 'src/model/speech_part.dart';
 export 'src/text/text_cleaner.dart';
 export 'src/text/text_splitter.dart';
 export 'src/text/script_detector.dart';
+export 'src/widget/missing_voice_dialog.dart';
 export 'src/widget/read_along_text.dart';
 
 /// The place of one spoken word: `text.substring(range.start, range.end)`.
@@ -558,15 +559,6 @@ class AiReadAlong implements ReadAlongFlutterApi {
     return playing;
   }
 
-  // True if only this language has a problem, so other parts can still work.
-  static bool _isMissing(SpeechException e) => switch (e.error) {
-        SpeechError.voiceNotInstalled ||
-        SpeechError.languageNotSupported ||
-        SpeechError.noInternet =>
-          true,
-        _ => false,
-      };
-
   void _clearPosition() {
     _readingPart = null;
     _currentWord = null;
@@ -788,7 +780,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
                   await _speakAndWait(spoken, tag);
                   spoke = true;
                 } on SpeechException catch (e) {
-                  if (!_voiceMap.skipMissingVoices || !_isMissing(e)) rethrow;
+                  final skip = _voiceMap.skipMissingVoices && e.isVoiceMissing;
+                  if (!skip) rethrow;
                   firstMissing ??= e;
                   missingTags.add(tag);
                   break;

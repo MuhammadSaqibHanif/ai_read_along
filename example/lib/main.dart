@@ -71,32 +71,25 @@ class _DemoPageState extends State<DemoPage> {
     try {
       await reading;
     } on SpeechException catch (e) {
-      _showMessage(e);
+      await _showMessage(e);
     }
   }
 
-  void _showMessage(SpeechException e) {
+  Future<void> _showMessage(SpeechException e) async {
     if (!mounted) return;
-    final message = switch (e.error) {
-      SpeechError.voiceNotInstalled =>
-        'Please download the voice for ${e.languageTag} in the settings.',
-      SpeechError.languageNotSupported =>
-        'This phone has no voice for ${e.languageTag}.',
-      SpeechError.noInternet =>
-        'The voice for ${e.languageTag} needs the internet.',
-      _ => 'The voice does not work: ${e.message}',
-    };
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: e.error == SpeechError.voiceNotInstalled
-            ? SnackBarAction(
-                label: 'Download',
-                onPressed: _readAlong.openVoiceDownload,
-              )
-            : null,
-      ),
-    );
+    var message = 'The voice does not work: ${e.message}';
+    if (e.isVoiceMissing) {
+      // The package has a ready dialog for this.
+      final isReady = await showMissingVoiceDialog(
+        context,
+        readAlong: _readAlong,
+        languageTag: e.languageTag!,
+      );
+      if (!isReady || !mounted) return;
+      message = 'The voice is ready. Press Speak again.';
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   // Shows the English voices that work offline. The user takes one.
@@ -138,88 +131,101 @@ class _DemoPageState extends State<DemoPage> {
           TextButton(onPressed: _chooseVoice, child: const Text('Voice')),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _controller,
-              minLines: 4,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'AI answer (Markdown)',
-              ),
-            ),
-            SwitchListTile(
-              title: const Text('Read Arabic aloud'),
-              contentPadding: EdgeInsets.zero,
-              value: _readArabic,
-              onChanged: (value) => setState(() => _readArabic = value),
-            ),
-            const SizedBox(height: 8),
-            // Shows what the voice reads, and highlights the spoken word.
-            ReadAlongText(
-              readAlong: _readAlong,
-              voiceMap: _voiceMap,
-              style: Theme.of(context).textTheme.titleLarge,
-              onError: _showMessage,
-            ),
-          ],
-        ),
-      ),
-      // The buttons stay on the screen while the text scrolls.
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              // Scroll, or tap next to the text field, to close the keyboard.
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(width: 8),
-                  Text('Speed ${_speed}x'),
-                  Expanded(
-                    child: Slider(
-                      value: _speed,
-                      min: AiReadAlong.minSpeed,
-                      max: AiReadAlong.maxSpeed,
-                      divisions: 6, // steps of 0.25
-                      onChanged: (value) => setState(() => _speed = value),
-                      // Only at the end, or the voice starts again all the time.
-                      onChangeEnd: (value) => _readAlong.speed = value,
+                  TextField(
+                    controller: _controller,
+                    minLines: 4,
+                    maxLines: 6,
+                    onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      labelText: 'AI answer (Markdown)',
                     ),
                   ),
-                ],
-              ),
-              // Wrap puts the buttons on a second line if the phone is narrow.
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                children: [
-                  FilledButton(onPressed: _speak, child: const Text('Speak')),
-                  FilledButton.tonal(
-                    onPressed: _speakStream,
-                    child: const Text('Stream'),
+                  SwitchListTile(
+                    title: const Text('Read Arabic aloud'),
+                    contentPadding: EdgeInsets.zero,
+                    value: _readArabic,
+                    onChanged: (value) => setState(() => _readArabic = value),
                   ),
-                  OutlinedButton(
-                    onPressed: _readAlong.pause,
-                    child: const Text('Pause'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _showError(_readAlong.resume()),
-                    child: const Text('Resume'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _readAlong.stop,
-                    child: const Text('Stop'),
+                  const SizedBox(height: 8),
+                  // Shows what the voice reads, and highlights the spoken word.
+                  ReadAlongText(
+                    readAlong: _readAlong,
+                    voiceMap: _voiceMap,
+                    style: Theme.of(context).textTheme.titleLarge,
+                    onError: _showMessage,
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-        ),
+          // The buttons stay on the screen while the text scrolls. They are in
+          // the body, so the keyboard moves them up and does not hide them.
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(width: 8),
+                      Text('Speed ${_speed}x'),
+                      Expanded(
+                        child: Slider(
+                          value: _speed,
+                          min: AiReadAlong.minSpeed,
+                          max: AiReadAlong.maxSpeed,
+                          divisions: 6, // steps of 0.25
+                          onChanged: (value) => setState(() => _speed = value),
+                          // Only at the end, or the voice starts again all the time.
+                          onChangeEnd: (value) => _readAlong.speed = value,
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Wrap puts the buttons on a second line if the phone is narrow.
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      FilledButton(
+                        onPressed: _speak,
+                        child: const Text('Speak'),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: _speakStream,
+                        child: const Text('Stream'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _readAlong.pause,
+                        child: const Text('Pause'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => _showError(_readAlong.resume()),
+                        child: const Text('Resume'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _readAlong.stop,
+                        child: const Text('Stop'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
