@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 import 'chat/chat_page.dart';
 
-void main() => runApp(const MaterialApp(home: DemoPage()));
+void main() => runApp(
+  const MaterialApp(debugShowCheckedModeBanner: false, home: DemoPage()),
+);
 
 class DemoPage extends StatefulWidget {
   const DemoPage({super.key});

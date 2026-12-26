@@ -375,6 +375,42 @@ If the download screen does not open, the user can find it:
 * **iPhone:** Settings > Accessibility > Read & Speak > Voices. Before iOS 26 it is
   called Spoken Content.
 
+## What does not work everywhere
+
+| Where | What to know |
+|---|---|
+| Android 5, 6 and 7 | The phone does not report single words. The sentence is highlighted, and `resume` starts at the beginning of the sentence |
+| Some Android voices | They do not report words either. Then you see the same as on Android 7 |
+| iPhone | An app cannot open the voice download screen, so the dialog shows the steps |
+| iPhone with Xcode 27 | Xcode 27 needs an app for iOS 15 or newer. Flutter 3.47 changes this in your project |
+| Sound with the screen off | Your app needs a background mode, see [above](#phone-calls-music-and-the-background). There are no buttons on the lock screen |
+| Audio files | The voice cannot be saved to a file |
+| Web and desktop | Not supported yet |
+
+## Coming from flutter_tts
+
+[flutter_tts](https://pub.dev/packages/flutter_tts) is a good choice when you need only
+the voice, a web or desktop app, or audio files. Use `ai_read_along` when the user also
+reads the text on the screen. Both use the voices of the phone, so they sound the same.
+
+| flutter_tts | ai_read_along |
+|---|---|
+| `setLanguage('en-US')`, then `speak(text)` | `speak(text, languageTag: 'en-US')` |
+| `awaitSpeakCompletion(true)` | Not needed, `await speak(...)` waits for the end |
+| `pause()`, then `speak(text)` again | `pause()`, then `resume()` |
+| `setSpeechRate(0.5)` is the normal speed | `speed = 1.0` is the normal speed |
+| `setPitch(1.2)`, `setVolume(0.8)` | `pitch = 1.2`, `volume = 0.8` |
+| `getVoices`, `setVoice({...})` | `voices()`, `setVoice('en-US', id)` |
+| `isLanguageInstalled('en-US')` | `voiceStatus('en-US')` |
+| `setProgressHandler(...)` | `ReadAlongText`, or `wordRanges` |
+| `setStartHandler`, `setCompletionHandler` and so on | `state` |
+| `setErrorHandler(...)` | A `SpeechException` that you can catch |
+| `setIosAudioCategory(...)`, `speak(text, focus: true)` | `audioMode` |
+
+The place of a word always belongs to your full text, also after a pause, after a change
+of the speed, and in a very long text. With `flutter_tts` on Android, the places start
+again from 0 after a pause, and your app has to add the difference.
+
 ## Only the text tools
 
 You can use these without the voice, for example with another speech package:
