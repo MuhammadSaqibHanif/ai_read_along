@@ -6,7 +6,17 @@ import 'package:flutter/material.dart';
 import 'chat/chat_page.dart';
 
 void main() => runApp(
-  const MaterialApp(debugShowCheckedModeBanner: false, home: DemoPage()),
+  MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.indigo,
+        surface: Colors.white,
+        dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+      ),
+    ),
+    home: const DemoPage(),
+  ),
 );
 
 class DemoPage extends StatefulWidget {

@@ -110,63 +110,80 @@ class ReadAlongPlayBar extends StatelessWidget {
         builder: (context, state, _) {
           final isPaused = state == ReadAlongState.paused;
           final canMove = state.isReading || isPaused;
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              if (speeds.isEmpty)
-                const SizedBox(width: 56)
-              else
-                _SpeedButton(
-                  readAlong: readAlong,
-                  speeds: speeds,
-                  label: texts.speed,
-                  color: color,
-                ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _Button(
-                    label: texts.previous,
-                    onTap: canMove
-                        ? () => _run(readAlong.previousSentence())
-                        : null,
-                    child: _Icon(_Sign.previous, color, 24),
-                  ),
-                  _Button(
-                    label: state.isReading ? texts.pause : texts.play,
-                    onTap: state.isReading
-                        ? readAlong.pause
-                        : isPaused
-                            ? () => _run(readAlong.resume())
-                            : onPlay,
-                    child: _Icon(
-                      state.isReading ? _Sign.pause : _Sign.play,
-                      color,
-                      36,
-                    ),
-                  ),
-                  _Button(
-                    label: texts.next,
-                    onTap:
-                        canMove ? () => _run(readAlong.nextSentence()) : null,
-                    child: _Icon(_Sign.next, color, 24),
-                  ),
-                ],
-              ),
-              if (textController == null)
-                const SizedBox(width: 56)
-              else
-                ValueListenableBuilder(
-                  valueListenable: textController.isWordVisible,
-                  builder: (context, isVisible, _) => isVisible
-                      ? const SizedBox(width: 56)
-                      : _Button(
-                          label: texts.showWord,
-                          onTap: textController.showWord,
-                          child: _Icon(_Sign.word, color, 24),
+          // Every button can get smaller, for a very small place. In a place
+          // without a limit, for example in a Row, all have their full size.
+          return LimitedBox(
+            maxWidth: 5 * _Button.size,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: speeds.isEmpty
+                      ? const SizedBox(width: _Button.size)
+                      : _SpeedButton(
+                          readAlong: readAlong,
+                          speeds: speeds,
+                          label: texts.speed,
+                          color: color,
                         ),
                 ),
-            ],
+                Flexible(
+                  flex: 3,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: _Button(
+                          label: texts.previous,
+                          onTap: canMove
+                              ? () => _run(readAlong.previousSentence())
+                              : null,
+                          child: _Icon(_Sign.previous, color, 24),
+                        ),
+                      ),
+                      Flexible(
+                        child: _Button(
+                          label: state.isReading ? texts.pause : texts.play,
+                          onTap: state.isReading
+                              ? readAlong.pause
+                              : isPaused
+                                  ? () => _run(readAlong.resume())
+                                  : onPlay,
+                          child: _Icon(
+                            state.isReading ? _Sign.pause : _Sign.play,
+                            color,
+                            36,
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: _Button(
+                          label: texts.next,
+                          onTap: canMove
+                              ? () => _run(readAlong.nextSentence())
+                              : null,
+                          child: _Icon(_Sign.next, color, 24),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: textController == null
+                      ? const SizedBox(width: _Button.size)
+                      : ValueListenableBuilder(
+                          valueListenable: textController.isWordVisible,
+                          builder: (context, isVisible, _) => isVisible
+                              ? const SizedBox(width: _Button.size)
+                              : _Button(
+                                  label: texts.showWord,
+                                  onTap: textController.showWord,
+                                  child: _Icon(_Sign.word, color, 24),
+                                ),
+                        ),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -229,6 +246,8 @@ class _Button extends StatefulWidget {
     required this.child,
   });
 
+  static const double size = 56;
+
   final String label;
   final VoidCallback? onTap; // null = the button does not work now
   final Widget child;
@@ -265,8 +284,8 @@ class _ButtonState extends State<_Button> {
                   ? 0.5
                   : 1,
           child: SizedBox(
-            width: 56,
-            height: 56,
+            width: _Button.size,
+            height: _Button.size,
             child: Center(
               child: FittedBox(fit: BoxFit.scaleDown, child: widget.child),
             ),

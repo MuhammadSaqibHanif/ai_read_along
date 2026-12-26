@@ -80,7 +80,8 @@ class AiReadAlongPlugin : FlutterPlugin, ActivityAware, ReadAlongHostApi {
     private fun reason(errorCode: Int?): String {
         val engine = tts
         val locale = speakingLocale
-        betterVoices.clear() // maybe this voice is gone
+        // Maybe this voice is gone. Without a number it was only a stop.
+        if (errorCode != null) betterVoices.clear()
         return when {
             errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET -> "voice-not-installed"
             errorCode != null && engine != null && locale != null &&

@@ -140,7 +140,9 @@ ReadAlongText(readAlong: readAlong)
 await readAlong.speakStream(chunks);
 ```
 
-`pause()` keeps collecting new text, and `stop()` ends the stream at once.
+`pause()` keeps collecting new text, and `stop()` ends the stream at once. If the voice
+fails, for example because it is not on the phone, you get the error at once, and the
+rest of the answer still arrives on the screen.
 
 The [AI chat example](https://github.com/MuhammadSaqibHanif/ai_read_along/tree/main/example/lib/chat)
 is a small chat page with BLoC. It reads each answer while it arrives, and it has
@@ -203,7 +205,9 @@ iPhones have their own scale for the speed. The package uses measured values, so
 1.5 is close to 1.5 times faster on both systems. The real speed depends on the
 voice, and an iPhone cannot read slower than about 0.6.
 
-`speakMarkdown`, `speakStream` and `speak` complete when reading ends.
+`await speakMarkdown(...)` waits until the reading ends. That is after the last word, but
+also when somebody pauses, stops or jumps to another place. To do something only after the
+last word, listen to `state` and wait for `ReadAlongState.completed`.
 
 ## Phone calls, music and the background
 
@@ -404,6 +408,7 @@ If the download screen does not open, the user can find it:
 | iPhone | An app cannot open the voice download screen, so the dialog shows the steps |
 | iPhone with Xcode 27 | Xcode 27 needs an app for iOS 15 or newer. Flutter 3.47 changes this in your project |
 | Sound with the screen off | Your app needs a background mode, see [above](#phone-calls-music-and-the-background). There are no buttons on the lock screen |
+| Markdown | HTML tags and math formulas inside Markdown are shown and read as they are |
 | Audio files | The voice cannot be saved to a file |
 | Web and desktop | Not supported yet |
 

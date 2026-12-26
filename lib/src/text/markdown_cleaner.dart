@@ -4,7 +4,14 @@ import '../model/text_format.dart';
 import 'web_address.dart';
 
 /// A clean text, and which pieces of it are bold, a heading and so on.
-typedef CleanText = ({String text, List<FormatRange> formats});
+///
+/// [before] and [after] are the spaces and new lines around the text.
+typedef CleanText = ({
+  String before,
+  String text,
+  String after,
+  List<FormatRange> formats,
+});
 
 /// Removes Markdown symbols from a text that can arrive in pieces, and
 /// remembers what they meant.
@@ -97,7 +104,8 @@ class MarkdownCleaner {
 
   /// Cleans the next [piece] of the text.
   CleanText add(String piece) {
-    final lines = piece.split('\n');
+    // Files from Windows have "\r\n" at the end of a line.
+    final lines = piece.replaceAll('\r\n', '\n').split('\n');
     final result = <String>[];
     for (var i = 0; i < lines.length; i++) {
       final next = i + 1 < lines.length ? lines[i + 1] : '';
@@ -174,7 +182,12 @@ class MarkdownCleaner {
         ),
     ]..removeWhere((f) => f.start == f.end);
     moved.sort((a, b) => a.start.compareTo(b.start));
-    return (text: text, formats: moved);
+    return (
+      before: full.substring(0, left),
+      text: text,
+      after: full.substring(left + text.length),
+      formats: moved,
+    );
   }
 
   // Marks the start of a new paragraph, heading or list item.
@@ -291,7 +304,8 @@ class MarkdownCleaner {
       final inWord = _wordChar.hasMatch(before) && _wordChar.hasMatch(after);
       return free || inWord ? sign : _toggle(m, const [_starItalic]);
     }
-    if (sign.length == 2) {
+    // "2 ** 3" is math, but in "2024 **5 apps**" the sign opens a bold text.
+    if (sign.length == 2 && _space.hasMatch(before) == _space.hasMatch(after)) {
       final (left, right) = _around(m, skipSpaces: true);
       if (_digit.hasMatch(left) && _digit.hasMatch(right)) return sign;
     }

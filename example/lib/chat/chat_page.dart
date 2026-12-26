@@ -77,6 +77,7 @@ class _ChatViewState extends State<ChatView> {
   @override
   Widget build(BuildContext context) {
     final bloc = context.read<ChatBloc>();
+    final colors = Theme.of(context).colorScheme;
     return MultiBlocListener(
       listeners: [
         BlocListener<ChatBloc, ChatState>(
@@ -119,13 +120,21 @@ class _ChatViewState extends State<ChatView> {
                         ),
                 ),
                 if (state.readingId case final id?)
-                  ReadAlongPlayBar(
-                    readAlong: bloc.readAlong,
-                    onPlay: () => bloc.add(ChatListenPressed(id)),
-                    onError: (error) => bloc.add(ChatSpeechFailed(error)),
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: ReadAlongPlayBar(
+                      readAlong: bloc.readAlong,
+                      color: colors.onPrimaryContainer,
+                      onPlay: () => bloc.add(ChatListenPressed(id)),
+                      onError: (error) => bloc.add(ChatSpeechFailed(error)),
+                    ),
                   ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
                   child: Row(
                     children: [
                       Expanded(
@@ -133,15 +142,23 @@ class _ChatViewState extends State<ChatView> {
                           controller: _input,
                           textInputAction: TextInputAction.send,
                           onSubmitted: _send,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             hintText: 'Ask something',
-                            border: OutlineInputBorder(),
+                            filled: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                            ),
+                            border: OutlineInputBorder(
+                              borderSide: BorderSide.none,
+                              borderRadius: BorderRadius.circular(28),
+                            ),
                           ),
                         ),
                       ),
-                      IconButton(
+                      const SizedBox(width: 8),
+                      IconButton.filled(
                         tooltip: 'Send',
-                        icon: const Icon(Icons.send),
+                        icon: const Icon(Icons.arrow_upward),
                         onPressed: state.isAnswering
                             ? null
                             : () => _send(_input.text),
@@ -166,20 +183,47 @@ class _Welcome extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          const Text('Ask a question, and listen to the answer.'),
+          const _AiIcon(Icons.graphic_eq, radius: 36),
           const SizedBox(height: 16),
+          Text(
+            'Ask, and listen',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 24),
           for (final question in FakeAiService.questions)
-            ActionChip(
-              label: Text(question),
-              onPressed: () => onQuestion(question),
+            Card.filled(
+              clipBehavior: Clip.antiAlias, // the tap color stays in the card
+              child: ListTile(
+                title: Text(question),
+                trailing: const Icon(Icons.arrow_forward),
+                onTap: () => onQuestion(question),
+              ),
             ),
         ],
       ),
     ),
   );
+}
+
+/// The round picture of the AI.
+class _AiIcon extends StatelessWidget {
+  const _AiIcon(this.icon, {this.radius = 16});
+
+  final IconData icon;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: colors.primary,
+      child: Icon(icon, size: radius * 1.2, color: colors.onPrimary),
+    );
+  }
 }
 
 class _MessageView extends StatelessWidget {
@@ -194,27 +238,51 @@ class _MessageView extends StatelessWidget {
     if (message.isFromUser) {
       return Align(
         alignment: AlignmentDirectional.centerEnd,
-        child: Card(
-          color: theme.colorScheme.primaryContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(message.text),
+        child: Container(
+          margin: const EdgeInsetsDirectional.only(start: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primary,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            message.text,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onPrimary,
+            ),
           ),
         ),
       );
     }
     final bloc = context.read<ChatBloc>();
+    final textStyle = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: 18,
+      height: 1.5,
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // The picture shows sound waves while the voice reads this answer.
+          if (isRead)
+            ValueListenableBuilder(
+              valueListenable: bloc.readAlong.state,
+              builder: (_, state, _) => _AiIcon(
+                state == ReadAlongState.speaking
+                    ? Icons.graphic_eq
+                    : Icons.auto_awesome,
+              ),
+            )
+          else
+            const _AiIcon(Icons.auto_awesome),
+          const SizedBox(height: 12),
           if (isRead)
             // Without `markdown` it shows what the voice reads. So it also works
             // while the answer arrives.
             ReadAlongText(
               readAlong: bloc.readAlong,
-              style: theme.textTheme.bodyLarge,
+              style: textStyle,
               onError: (error) => bloc.add(ChatSpeechFailed(error)),
             )
           else
@@ -223,7 +291,7 @@ class _MessageView extends StatelessWidget {
             ReadAlongText(
               readAlong: bloc.readAlong,
               markdown: message.text,
-              style: theme.textTheme.bodyLarge,
+              style: textStyle,
               wordStyle: const TextStyle(),
               sentenceStyle: const TextStyle(),
               autoScroll: false,

@@ -21,9 +21,11 @@ class FakeAiService implements AiService {
         '- `hot reload` shows your changes at once.\n\n'
         'Would you like a small first example?',
     'How do I say hello in Arabic?':
-        'You can say مرحبا, and it means "hello". A longer greeting is '
-        'السلام عليكم. It means "peace be upon you".\n\n'
-        'Listen to the voice: it changes for the Arabic words.',
+        '## Hello in Arabic\n\n'
+        'You say مرحبا, and it means **hello**. A longer greeting is '
+        'السلام عليكم.\n\n'
+        '- The voice *changes* for the Arabic words.\n'
+        '- Tap any word to read from there.',
     'Give me 3 tips to learn faster':
         'Here are **3 tips** that help most people:\n\n'
         '1. Study for a short time, but every day.\n'

@@ -7,6 +7,13 @@ The first stable version. From now on, a change that breaks your code comes only
 **Fixed**
 
 * iOS: the screen could stand still for some seconds before the first word, while the iPhone loads the voice. Now this happens in the background.
+* A streamed answer now looks the same as the full text. Before, some sentences were cut too early, for example after **Dr.** in bold, after a dot inside a link or a table, or in a heading like "## 1. Start".
+* A list without dots at the end of its lines is read line by line while it arrives. Before, the voice waited for the end of the list.
+* If the voice or the internet fails, the text that has arrived stays on the screen, and the rest of the answer still arrives.
+* `speakStream` now always ends when a new text starts.
+* The old voice could go on after a change of the speed or the voice, if the next text failed.
+* Bold text after a number, or with a web address in it, looks right.
+* `ReadAlongPlayBar` fits in very small places.
 
 **New**
 
