@@ -244,13 +244,24 @@ readAlong.volume = 0.5;   // from 0.0 to 1.0
 You can change all of them while the voice reads. The package does not save them, so
 save the `id` in your app if the user should keep the voice.
 
-**Male or female?** Android does not tell apps if a voice is male or female. So let the
-user listen to the voices of a language and choose one. This is a good idea for Islamic
-apps, for example. Without `setVoice`, the phone chooses, and its choice can change.
+### Male or female
+
+```dart
+readAlong.voiceGender = VoiceGender.male;
+```
+
+This works for all languages of a text. If the phone has no such voice for a language, the
+phone chooses one. Apple tells apps if a voice is male or female. Android does not, so there
+the package knows it only for the voices of Google that we have listened to: Arabic, Urdu
+and American English. If a country has no such voice, the voice comes from another country:
+the male Urdu voice of Google is from India.
+
+If the gender is important for your app, check it before you read. You can also let the user
+listen and choose a voice for `setVoice`, which always wins:
 
 ```dart
 final arabic = await readAlong.voices(language: 'ar');
-readAlong.setVoice('ar-SA', arabic.first.id); // the same tag as in your VoiceMap
+final hasMan = arabic.any((v) => v.isInstalled && v.gender == VoiceGender.male);
 ```
 
 ## Words that the voice says in another way

@@ -131,8 +131,18 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
           // iOS: 1 = default, 2 = enhanced, 3 = premium. Android: 300, 400, 500.
           quality: Int64(200 + voice.quality.rawValue * 100),
           needsInternet: false,
-          isInstalled: true)
+          isInstalled: true,
+          gender: self.gender(of: voice))
       }
+    }
+  }
+
+  private func gender(of voice: AVSpeechSynthesisVoice) -> VoiceGender? {
+    guard #available(iOS 13.0, *) else { return nil }
+    switch voice.gender {
+    case .male: return .male
+    case .female: return .female
+    default: return nil
     }
   }
 

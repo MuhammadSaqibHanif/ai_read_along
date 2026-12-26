@@ -18,6 +18,7 @@ import 'src/model/read_along_state.dart';
 import 'src/model/say_as.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
+import 'src/model/voice_genders.dart';
 import 'src/model/voice_map.dart';
 import 'src/text/add_formats.dart';
 import 'src/text/add_silence.dart';
@@ -35,7 +36,7 @@ import 'src/text/text_splitter.dart';
 export 'src/text/script.dart';
 export 'src/text/segmenter.dart';
 export 'src/text/sentence_buffer.dart';
-export 'src/messages.g.dart' show ReadAlongAudioMode, VoiceStatus;
+export 'src/messages.g.dart' show ReadAlongAudioMode, VoiceGender, VoiceStatus;
 export 'src/model/phone_voice.dart';
 export 'src/model/read_along_background.dart';
 export 'src/model/read_along_state.dart';
@@ -193,6 +194,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
             quality: v.quality,
             needsInternet: v.needsInternet,
             isInstalled: v.isInstalled,
+            gender: v.gender ?? genderOfGoogleVoice(v.id),
           ),
     ];
   }
@@ -445,6 +447,52 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (_languageTag?.toLowerCase() == key) _startWordAgain();
   }
 
+  /// Male or female? With null, the phone chooses.
+  ///
+  /// ```dart
+  /// readAlong.voiceGender = VoiceGender.male;
+  /// ```
+  ///
+  /// It works for all languages. If the phone has no such voice for a language,
+  /// or nobody knows its gender, the phone chooses the voice for this language.
+  /// To check it before you read, look at [PhoneVoice.gender] in [voices].
+  /// A voice from [setVoice] always wins.
+  ///
+  /// You can change it while the voice reads.
+  VoiceGender? get voiceGender => _voiceGender;
+  VoiceGender? _voiceGender;
+  set voiceGender(VoiceGender? value) {
+    if (value == _voiceGender) return;
+    _voiceGender = value;
+    _genderVoices.clear();
+    _startWordAgain();
+  }
+
+  // The voices that we found for [voiceGender]: language -> voice id.
+  // null = this language has no such voice.
+  final _genderVoices = <String, String?>{};
+
+  // True if we must look for a voice first.
+  bool _needsGenderVoice(String languageTag) {
+    final key = languageTag.toLowerCase();
+    return _voiceGender != null &&
+        !_voiceIds.containsKey(key) &&
+        !_genderVoices.containsKey(key);
+  }
+
+  Future<void> _findGenderVoice(String languageTag) async {
+    final gender = _voiceGender;
+    if (gender == null) return;
+    String? id;
+    try {
+      final all = await voices();
+      id = findVoice(all, languageTag: languageTag, gender: gender)?.id;
+    } on SpeechException {
+      // Without a speech engine, the next speak gives the error.
+    }
+    if (gender == _voiceGender) _genderVoices[languageTag.toLowerCase()] = id;
+  }
+
   /// Words that the voice says in another way. The screen shows the text as it
   /// is, and the highlight stays on it.
   ///
@@ -532,7 +580,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
         speed: _speed,
         pitch: _pitch,
         volume: _volume,
-        voiceId: _voiceIds[languageTag.toLowerCase()],
+        voiceId: _voiceIds[languageTag.toLowerCase()] ??
+            _genderVoices[languageTag.toLowerCase()],
         audioMode: audioMode,
       ),
     )
@@ -706,6 +755,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     _parts = List.of(parts); // our own list, so we can change it
     _voiceMap = voiceMap;
     _missingTags.clear();
+    _genderVoices.clear(); // maybe the phone has new voices now
     _streaming = false;
     final playing = _jump(startPart, startOffset);
     if (!_partsChanged.isClosed) _partsChanged.add(null);
@@ -850,6 +900,7 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (!_partsChanged.isClosed) _partsChanged.add(null);
     _voiceMap = voiceMap;
     _missingTags.clear();
+    _genderVoices.clear(); // maybe the phone has new voices now
     _streaming = true;
     _gap = '';
     _cleaner = MarkdownCleaner();
@@ -1064,6 +1115,10 @@ class AiReadAlong implements ReadAlongFlutterApi {
                 _lastStart = spoken.startOf(piece.start);
                 final words = spoken.text.substring(piece.start, piece.end);
                 if (words.trim().isEmpty) continue; // only emojis
+                while (_needsGenderVoice(tag)) {
+                  await _findGenderVoice(tag);
+                  if (_stopped || myRun != _runId) return;
+                }
                 try {
                   await _speakAndWait(words, tag);
                   spoke = true;

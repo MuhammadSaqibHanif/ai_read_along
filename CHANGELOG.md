@@ -10,6 +10,7 @@ The first stable version. From now on, a change that breaks your code comes only
 
 **New**
 
+* `voiceGender`: reads with a male or a female voice. `PhoneVoice.gender` tells you what a voice is, or null if nobody knows. On Android, it works for the voices of Google in Arabic, Urdu and American English.
 * An AI chat example with BLoC. It reads each answer while it arrives.
 * README: what does not work on every phone, and a guide if you come from `flutter_tts`.
 * `DESIGN.md` explains how the package works inside.

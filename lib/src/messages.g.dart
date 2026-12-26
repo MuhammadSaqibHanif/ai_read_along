@@ -136,6 +136,15 @@ enum VoiceStatus {
   notSupported,
 }
 
+/// Is a voice male or female?
+enum VoiceGender {
+  /// A voice that sounds like a man.
+  male,
+
+  /// A voice that sounds like a woman.
+  female,
+}
+
 class SpeakRequest {
   SpeakRequest({
     required this.utteranceId,
@@ -227,6 +236,7 @@ class VoiceData {
     required this.quality,
     required this.needsInternet,
     required this.isInstalled,
+    this.gender,
   });
 
   String id;
@@ -241,6 +251,8 @@ class VoiceData {
 
   bool isInstalled;
 
+  VoiceGender? gender;
+
   List<Object?> _toList() {
     return <Object?>[
       id,
@@ -249,6 +261,7 @@ class VoiceData {
       quality,
       needsInternet,
       isInstalled,
+      gender,
     ];
   }
 
@@ -265,6 +278,7 @@ class VoiceData {
       quality: result[3]! as int,
       needsInternet: result[4]! as bool,
       isInstalled: result[5]! as bool,
+      gender: result[6] as VoiceGender?,
     );
   }
 
@@ -282,7 +296,8 @@ class VoiceData {
         _deepEquals(languageTag, other.languageTag) &&
         _deepEquals(quality, other.quality) &&
         _deepEquals(needsInternet, other.needsInternet) &&
-        _deepEquals(isInstalled, other.isInstalled);
+        _deepEquals(isInstalled, other.isInstalled) &&
+        _deepEquals(gender, other.gender);
   }
 
   @override
@@ -303,11 +318,14 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is VoiceStatus) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    } else if (value is SpeakRequest) {
+    } else if (value is VoiceGender) {
       buffer.putUint8(131);
+      writeValue(buffer, value.index);
+    } else if (value is SpeakRequest) {
+      buffer.putUint8(132);
       writeValue(buffer, value.encode());
     } else if (value is VoiceData) {
-      buffer.putUint8(132);
+      buffer.putUint8(133);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -324,8 +342,11 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : VoiceStatus.values[value];
       case 131:
-        return SpeakRequest.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : VoiceGender.values[value];
       case 132:
+        return SpeakRequest.decode(readValue(buffer)!);
+      case 133:
         return VoiceData.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);

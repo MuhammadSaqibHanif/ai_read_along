@@ -202,6 +202,14 @@ enum VoiceStatus: Int {
   case notSupported = 2
 }
 
+/// Is a voice male or female?
+enum VoiceGender: Int {
+  /// A voice that sounds like a man.
+  case male = 0
+  /// A voice that sounds like a woman.
+  case female = 1
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct SpeakRequest: Hashable {
   var utteranceId: Int64
@@ -276,6 +284,7 @@ struct VoiceData: Hashable {
   var quality: Int64
   var needsInternet: Bool
   var isInstalled: Bool
+  var gender: VoiceGender? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -286,6 +295,7 @@ struct VoiceData: Hashable {
     let quality = pigeonVar_list[3] as! Int64
     let needsInternet = pigeonVar_list[4] as! Bool
     let isInstalled = pigeonVar_list[5] as! Bool
+    let gender: VoiceGender? = nilOrValue(pigeonVar_list[6])
 
     return VoiceData(
       id: id,
@@ -293,7 +303,8 @@ struct VoiceData: Hashable {
       languageTag: languageTag,
       quality: quality,
       needsInternet: needsInternet,
-      isInstalled: isInstalled
+      isInstalled: isInstalled,
+      gender: gender
     )
   }
   func toList() -> [Any?] {
@@ -304,13 +315,14 @@ struct VoiceData: Hashable {
       quality,
       needsInternet,
       isInstalled,
+      gender,
     ]
   }
   static func == (lhs: VoiceData, rhs: VoiceData) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.id, rhs.id) && deepEqualsMessages(lhs.name, rhs.name) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.quality, rhs.quality) && deepEqualsMessages(lhs.needsInternet, rhs.needsInternet) && deepEqualsMessages(lhs.isInstalled, rhs.isInstalled)
+    return deepEqualsMessages(lhs.id, rhs.id) && deepEqualsMessages(lhs.name, rhs.name) && deepEqualsMessages(lhs.languageTag, rhs.languageTag) && deepEqualsMessages(lhs.quality, rhs.quality) && deepEqualsMessages(lhs.needsInternet, rhs.needsInternet) && deepEqualsMessages(lhs.isInstalled, rhs.isInstalled) && deepEqualsMessages(lhs.gender, rhs.gender)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -321,6 +333,7 @@ struct VoiceData: Hashable {
     deepHashMessages(value: quality, hasher: &hasher)
     deepHashMessages(value: needsInternet, hasher: &hasher)
     deepHashMessages(value: isInstalled, hasher: &hasher)
+    deepHashMessages(value: gender, hasher: &hasher)
   }
 }
 
@@ -340,8 +353,14 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 131:
-      return SpeakRequest.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return VoiceGender(rawValue: enumResultAsInt)
+      }
+      return nil
     case 132:
+      return SpeakRequest.fromList(self.readValue() as! [Any?])
+    case 133:
       return VoiceData.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -357,11 +376,14 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? VoiceStatus {
       super.writeByte(130)
       super.writeValue(value.rawValue)
-    } else if let value = value as? SpeakRequest {
+    } else if let value = value as? VoiceGender {
       super.writeByte(131)
+      super.writeValue(value.rawValue)
+    } else if let value = value as? SpeakRequest {
+      super.writeByte(132)
       super.writeValue(value.toList())
     } else if let value = value as? VoiceData {
-      super.writeByte(132)
+      super.writeByte(133)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)

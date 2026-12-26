@@ -235,6 +235,20 @@ enum class VoiceStatus(val raw: Int) {
   }
 }
 
+/** Is a voice male or female? */
+enum class VoiceGender(val raw: Int) {
+  /** A voice that sounds like a man. */
+  MALE(0),
+  /** A voice that sounds like a woman. */
+  FEMALE(1);
+
+  companion object {
+    fun ofRaw(raw: Int): VoiceGender? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class SpeakRequest (
   val utteranceId: Long,
@@ -304,7 +318,8 @@ data class VoiceData (
   val languageTag: String,
   val quality: Long,
   val needsInternet: Boolean,
-  val isInstalled: Boolean
+  val isInstalled: Boolean,
+  val gender: VoiceGender? = null
 )
  {
   companion object {
@@ -315,7 +330,8 @@ data class VoiceData (
       val quality = pigeonVar_list[3] as Long
       val needsInternet = pigeonVar_list[4] as Boolean
       val isInstalled = pigeonVar_list[5] as Boolean
-      return VoiceData(id, name, languageTag, quality, needsInternet, isInstalled)
+      val gender = pigeonVar_list[6] as VoiceGender?
+      return VoiceData(id, name, languageTag, quality, needsInternet, isInstalled, gender)
     }
   }
   fun toList(): List<Any?> {
@@ -326,6 +342,7 @@ data class VoiceData (
       quality,
       needsInternet,
       isInstalled,
+      gender,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -336,7 +353,7 @@ data class VoiceData (
       return true
     }
     val other = other as VoiceData
-    return MessagesPigeonUtils.deepEquals(this.id, other.id) && MessagesPigeonUtils.deepEquals(this.name, other.name) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.quality, other.quality) && MessagesPigeonUtils.deepEquals(this.needsInternet, other.needsInternet) && MessagesPigeonUtils.deepEquals(this.isInstalled, other.isInstalled)
+    return MessagesPigeonUtils.deepEquals(this.id, other.id) && MessagesPigeonUtils.deepEquals(this.name, other.name) && MessagesPigeonUtils.deepEquals(this.languageTag, other.languageTag) && MessagesPigeonUtils.deepEquals(this.quality, other.quality) && MessagesPigeonUtils.deepEquals(this.needsInternet, other.needsInternet) && MessagesPigeonUtils.deepEquals(this.isInstalled, other.isInstalled) && MessagesPigeonUtils.deepEquals(this.gender, other.gender)
   }
 
   override fun hashCode(): Int {
@@ -347,6 +364,7 @@ data class VoiceData (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.quality)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.needsInternet)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.isInstalled)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.gender)
     return result
   }
 }
@@ -364,11 +382,16 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         }
       }
       131.toByte() -> {
+        return (readValue(buffer) as Long?)?.let {
+          VoiceGender.ofRaw(it.toInt())
+        }
+      }
+      132.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           SpeakRequest.fromList(it)
         }
       }
-      132.toByte() -> {
+      133.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           VoiceData.fromList(it)
         }
@@ -386,12 +409,16 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(130)
         writeValue(stream, value.raw.toLong())
       }
-      is SpeakRequest -> {
+      is VoiceGender -> {
         stream.write(131)
+        writeValue(stream, value.raw.toLong())
+      }
+      is SpeakRequest -> {
+        stream.write(132)
         writeValue(stream, value.toList())
       }
       is VoiceData -> {
-        stream.write(132)
+        stream.write(133)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)

@@ -64,6 +64,15 @@ enum VoiceStatus {
   notSupported,
 }
 
+/// Is a voice male or female?
+enum VoiceGender {
+  /// A voice that sounds like a man.
+  male,
+
+  /// A voice that sounds like a woman.
+  female,
+}
+
 // One voice of the phone. The app gets it as a PhoneVoice.
 class VoiceData {
   VoiceData({
@@ -73,6 +82,7 @@ class VoiceData {
     required this.quality,
     required this.needsInternet,
     required this.isInstalled,
+    this.gender,
   });
   String id;
   String name;
@@ -80,6 +90,7 @@ class VoiceData {
   int quality; // 100 (very low) to 500 (very high), like on Android
   bool needsInternet;
   bool isInstalled;
+  VoiceGender? gender; // null = the phone does not tell us (Android)
 }
 
 // Dart calls the phone (Kotlin/Swift).
