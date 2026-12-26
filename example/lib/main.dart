@@ -13,16 +13,19 @@ class DemoPage extends StatefulWidget {
 }
 
 class _DemoPageState extends State<DemoPage> {
-  final _readAlong = AiReadAlong();
+  final _readAlong = AiReadAlong()
+    // The screen shows "SQL", and the voice says "sequel".
+    ..sayAs = const [SayAs('SQL', 'sequel', language: 'en')];
   // Connects the text with the "back to the word" button of the play bar.
   final _textController = ReadAlongTextController();
   final _controller = TextEditingController(
     text:
         '# Learn Flutter\n\n'
-        'Great question! Here are **3 tips** for learning Flutter:\n\n'
+        'Great question! Here are **4 tips** for learning Flutter:\n\n'
         '- **Build** small apps every week.\n'
         '- Read the *official* docs, and run `flutter doctor`.\n'
-        '- Ask an AI, then test the answer.\n\n'
+        '- Ask an AI, then test the answer.\n'
+        '- Later, learn some SQL.\n\n'
         'Tap any word to read from there. The page scrolls by itself, so you '
         'can listen and relax. If you scroll away, it waits for you.\n\n'
         'In Arabic we say مرحبا بالعالم, and the voice changes for these two '

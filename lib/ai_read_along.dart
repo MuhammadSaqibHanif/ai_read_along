@@ -15,11 +15,11 @@ import 'src/model/background_watcher.dart';
 import 'src/model/phone_voice.dart';
 import 'src/model/read_along_background.dart';
 import 'src/model/read_along_state.dart';
+import 'src/model/say_as.dart';
 import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
 import 'src/text/add_formats.dart';
-import 'src/text/emoji_hider.dart';
 import 'src/text/letter_count.dart';
 import 'src/text/long_text_cutter.dart';
 import 'src/text/markdown_cleaner.dart';
@@ -27,6 +27,7 @@ import 'src/text/script.dart';
 import 'src/text/segmenter.dart';
 import 'src/text/sentence_buffer.dart';
 import 'src/text/sentence_starts.dart';
+import 'src/text/spoken_text.dart';
 import 'src/text/text_splitter.dart';
 
 export 'src/text/script.dart';
@@ -36,6 +37,7 @@ export 'src/messages.g.dart' show ReadAlongAudioMode, VoiceStatus;
 export 'src/model/phone_voice.dart';
 export 'src/model/read_along_background.dart';
 export 'src/model/read_along_state.dart';
+export 'src/model/say_as.dart';
 export 'src/model/voice_map.dart';
 export 'src/model/speech_exception.dart';
 export 'src/model/speech_part.dart';
@@ -227,9 +229,10 @@ class AiReadAlong implements ReadAlongFlutterApi {
   bool _stopped = false;
   int _currentPart = 0;
 
-  // When we resume in the middle of a part, the phone counts from 0 again.
-  // _offset moves its numbers back to the full part text.
+  // A long text is spoken in pieces, and the phone counts from 0 in each one.
+  // _offset moves its numbers back to the full text in _spoken.
   int _offset = 0;
+  SpokenText _spoken = SpokenText.empty; // what the voice says now
   int _lastStart = 0; // start of the last spoken word, in the full part text
 
   // Only one play loop may run. A new loop gets a new number, so an old one
@@ -439,6 +442,23 @@ class AiReadAlong implements ReadAlongFlutterApi {
     if (_languageTag?.toLowerCase() == key) _startWordAgain();
   }
 
+  /// Words that the voice says in another way. The screen shows the text as it
+  /// is, and the highlight stays on it.
+  ///
+  /// ```dart
+  /// readAlong.sayAs = const [
+  ///   SayAs('ﷺ', 'peace be upon him', language: 'en'),
+  ///   SayAs('SQL', 'sequel'),
+  ///   SayAs('km', 'kilometers', language: 'en'),
+  /// ];
+  /// ```
+  ///
+  /// If two rules have the same text, the last one wins. A change works from
+  /// the next sentence.
+  List<SayAs> get sayAs => _sayAs;
+  List<SayAs> _sayAs = const [];
+  set sayAs(List<SayAs> value) => _sayAs = List.unmodifiable(value);
+
   // The voice reads the current word again, with the new settings.
   void _startWordAgain() {
     if (_speaking == null) return; // the next text uses the new settings
@@ -568,8 +588,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
   @visibleForTesting
   void onWordRange(int utteranceId, int start, int end) {
     if (utteranceId != _utterance) return;
-    var s = start + _offset;
-    var e = end + _offset;
+    var s = _spoken.startOf(start + _offset);
+    var e = _spoken.endOf(end + _offset);
     // Never give half an emoji to the app: it breaks the text on the screen.
     if (_insideEmoji(s)) s--;
     if (_insideEmoji(e)) e++;
@@ -741,7 +761,11 @@ class AiReadAlong implements ReadAlongFlutterApi {
     final tag = part.languageTag;
     return (tag == null && _voiceMap.skip.contains(part.script)) ||
         _missingTags.contains(tag ?? _voiceMap.tagFor(part.script)) ||
-        hideEmojis(part.text).trim().isEmpty;
+        SpokenText.of(
+          part.text,
+          languageTag: tag ?? _voiceMap.tagFor(part.script),
+          rules: _sayAs,
+        ).text.trim().isEmpty;
   }
 
   Future<void> _moveTo((int part, int offset) place) {
@@ -988,22 +1012,26 @@ class AiReadAlong implements ReadAlongFlutterApi {
             final wanted = i == fromPart ? fromOffset : 0;
             // Never start after the end of the text (that would crash).
             var from = wanted > text.length ? text.length : wanted;
-            _offset = from;
             _lastStart = from;
             final max = _maxLength ??= await _host.maxInputLength();
             final tag = languageTag ?? _voiceMap.tagFor(script);
             do {
               _speakAgain = false;
-              for (final piece in cutLongText(text.substring(from), max)) {
+              final spoken = SpokenText.of(
+                text,
+                languageTag: tag,
+                from: from,
+                rules: _sayAs,
+              );
+              for (final piece in cutLongText(spoken.text, max)) {
                 if (_stopped || myRun != _runId) return;
-                _offset = from + piece.start;
-                _lastStart = _offset;
-                final spoken = hideEmojis(
-                  text.substring(from + piece.start, from + piece.end),
-                );
-                if (spoken.trim().isEmpty) continue; // only emojis
+                _spoken = spoken;
+                _offset = piece.start;
+                _lastStart = spoken.startOf(piece.start);
+                final words = spoken.text.substring(piece.start, piece.end);
+                if (words.trim().isEmpty) continue; // only emojis
                 try {
-                  await _speakAndWait(spoken, tag);
+                  await _speakAndWait(words, tag);
                   spoke = true;
                 } on SpeechException catch (e) {
                   final skip = _voiceMap.skipMissingVoices && e.isVoiceMissing;

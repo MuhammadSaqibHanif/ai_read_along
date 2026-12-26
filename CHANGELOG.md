@@ -6,6 +6,7 @@
 * `formatStyles` changes the look of each format. With `showFormats: false`, the text looks like before.
 * `Words.formats`: which pieces of a part are bold, a heading and so on, if you draw the text yourself.
 * Screen readers can jump from heading to heading.
+* `sayAs`: words that the voice says in another way, for example "peace be upon him" for ﷺ, or "sequel" for SQL. The screen shows the text as it is, and the highlight stays on it.
 
 ## 0.8.0
 
