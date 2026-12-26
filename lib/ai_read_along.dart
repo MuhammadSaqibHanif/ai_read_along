@@ -70,6 +70,7 @@ typedef PartRange = ({int part, int start, int end});
 /// Use [ReadAlongText] to show the text with the highlight.
 ///
 /// * [speakMarkdown] reads a normal text or a Markdown text.
+/// * [partsOfHtml] takes the text out of an HTML page, for [speakParts].
 /// * [speak] reads one text with one voice.
 /// * [speakParts] reads a list of parts, each with its own voice.
 /// * [speakStream] reads an AI answer while it is still arriving.

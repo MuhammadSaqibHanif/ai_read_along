@@ -5,7 +5,7 @@
 
 Text to speech that highlights every word while it speaks, with a ready text widget
 and play bar.
-It reads normal text, Markdown, and AI answers that are still arriving.
+It reads normal text, Markdown, HTML, and AI answers that are still arriving.
 
 ```dart
 ReadAlongText(readAlong: readAlong, markdown: text) // shows the text
@@ -23,10 +23,12 @@ ReadAlongPlayBar( // play, pause, next and previous sentence, speed
 - **A ready widget:** it highlights the word and the sentence, scrolls with the
   voice, and starts to read from the word that the user taps.
 - **Streamed AI answers:** each sentence is spoken as soon as it is complete.
+- **Bold, headings, lists and code** look right on the screen, from Markdown and HTML.
 - **Clean speech:** Markdown symbols, tables and long web addresses are cleaned, so
   nobody hears "star star".
 - **A voice per language:** English, Arabic, Hindi or Chinese in one text get their own
   voices. It knows 17 writing systems.
+- **Special words:** you decide how the voice says "SQL" or ﷺ.
 - **Speed, pitch, volume and choice of voice:** change them while the voice reads.
 - **Pause and resume:** the voice continues from the same word, also after a phone call.
 - **Good with other sound:** music pauses while the voice reads, and plays again after.
@@ -100,9 +102,9 @@ the spoken word is on the screen again. With the `textController`, the play bar 
 shows a button that goes back to the word. Arabic, Urdu and Hebrew paragraphs are
 shown from right to left.
 
-The widget shows the same clean text that the voice reads. A link becomes its text, a
-long web address becomes the name of the site, and a table row becomes one line.
-Emojis are shown, but not read.
+The widget shows bold and italic text, headings, lists and code. The `**` signs are
+not shown and not read. A link becomes its text, a long web address becomes the name
+of the site, and a table row becomes one line. Emojis are shown, but not read.
 
 You can change the look, or turn parts off:
 
@@ -113,10 +115,15 @@ ReadAlongText(
   style: const TextStyle(fontSize: 20),
   wordStyle: const TextStyle(backgroundColor: Colors.lightGreenAccent),
   sentenceStyle: const TextStyle(), // no sentence highlight
+  formatStyles: const {
+    TextFormat.heading1: TextStyle(color: Colors.teal),
+  },
   autoScroll: false,
   tapToRead: false,
 )
 ```
+
+With `showFormats: false`, all text looks the same.
 
 The [example app](https://github.com/MuhammadSaqibHanif/ai_read_along/blob/main/example/lib/main.dart)
 shows everything on one page.
@@ -134,6 +141,27 @@ await readAlong.speakStream(chunks);
 ```
 
 `pause()` keeps collecting new text, and `stop()` ends the stream at once.
+
+## Read an HTML page
+
+```dart
+final page = AiReadAlong.partsOfHtml(
+  html,
+  hide: 'nav, .advert',   // not on the screen, and not read
+  silent: '.quran-verse', // on the screen, but not read
+);
+
+ReadAlongText(readAlong: readAlong, parts: page)
+
+readAlong.speakParts(page);
+```
+
+`hide` and `silent` are CSS selectors. Leave them out to read the full page. Scripts,
+buttons, hidden elements and the small numbers of footnotes are never in the text.
+Pictures become their `alt` text.
+
+Do this one time for a page, for example in `initState`, and not in every `build`.
+The widget shows the text, not the design of the page: no colors, pictures or links.
 
 ## Control the voice
 
@@ -212,6 +240,23 @@ readAlong.volume = 0.5;   // from 0.0 to 1.0
 You can change all of them while the voice reads. The package does not save them, so
 save the `id` in your app if the user should keep the voice.
 
+## Words that the voice says in another way
+
+Some signs and short words sound wrong, or the voice skips them. Tell the voice what
+to say. The screen still shows the text as it is, and the highlight stays on it.
+
+```dart
+readAlong.sayAs = const [
+  SayAs('SQL', 'sequel', language: 'en'),
+  SayAs('mg', 'milligrams', language: 'en'),
+  SayAs('ﷺ', 'peace be upon him', language: 'en'),
+  SayAs('ﷺ', 'صلى الله عليه وسلم', language: 'ar'),
+];
+```
+
+Only full words are changed, so "mg" does not change "img". The list is empty until
+you fill it.
+
 ## Mixed languages
 
 Every part of a text gets the voice for its writing system: Latin, Arabic, Cyrillic,
@@ -229,7 +274,7 @@ readAlong.speakMarkdown(
 ```
 
 The voice can also skip a writing system. The text is still shown. For example, a
-phone voice should not read Quran verses:
+phone voice should not read Quran verses (for HTML, see also `silent` above):
 
 ```dart
 const VoiceMap(skip: {Script.arabic})
@@ -349,7 +394,10 @@ Hindi, Chinese and more.
 - [x] Help the user to download a missing voice
 - [x] Pause when a phone call comes, and work well with other sound
 - [x] Jump to the next or previous sentence, and a ready play bar
-- [ ] Read HTML, and keep bold text and headings on the screen
+- [x] Read HTML, and keep bold text and headings on the screen
+- [x] Words that the voice says in another way
+- [ ] An AI chat example app
+- [ ] Version 1.0.0, after more tests on real phones
 
 Do you need something else? Please open an
 [issue](https://github.com/MuhammadSaqibHanif/ai_read_along/issues).
