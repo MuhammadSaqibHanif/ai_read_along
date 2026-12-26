@@ -81,6 +81,25 @@ jobs:
           flutter build apk --debug
         working-directory: my_app
 
+  example:                    # does the example app work, with its own tests?
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - run: flutter test
+      - run: flutter build apk --debug
+
   ios:                        # can a new app with this package build for iOS?
     strategy:
       fail-fast: false

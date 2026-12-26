@@ -142,6 +142,10 @@ await readAlong.speakStream(chunks);
 
 `pause()` keeps collecting new text, and `stop()` ends the stream at once.
 
+The [AI chat example](https://github.com/MuhammadSaqibHanif/ai_read_along/tree/main/example/lib/chat)
+is a small chat page with BLoC. It reads each answer while it arrives, and it has
+its own tests.
+
 ## Read an HTML page
 
 ```dart
@@ -396,7 +400,7 @@ Hindi, Chinese and more.
 - [x] Jump to the next or previous sentence, and a ready play bar
 - [x] Read HTML, and keep bold text and headings on the screen
 - [x] Words that the voice says in another way
-- [ ] An AI chat example app
+- [x] An AI chat example with BLoC
 - [ ] Version 1.0.0, after more tests on real phones
 
 Do you need something else? Please open an

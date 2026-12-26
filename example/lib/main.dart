@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:ai_read_along/ai_read_along.dart';
 import 'package:flutter/material.dart';
 
+import 'chat/chat_page.dart';
+
 void main() => runApp(const MaterialApp(home: DemoPage()));
 
 class DemoPage extends StatefulWidget {
@@ -118,6 +120,17 @@ class _DemoPageState extends State<DemoPage> {
     if (voice != null) _readAlong.setVoice('en-US', voice.id);
   }
 
+  // A second example: a chat with BLoC. See the folder lib/chat.
+  void _openChat() {
+    unawaited(_readAlong.pause());
+    unawaited(
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const ChatPage()),
+      ),
+    );
+  }
+
   // Pretends to be an AI: sends the text word by word, slowly.
   Stream<String> _fakeAiAnswer(String text) async* {
     // Split after every space or new line, so each piece is one word.
@@ -134,6 +147,7 @@ class _DemoPageState extends State<DemoPage> {
         title: const Text('ai_read_along'),
         actions: [
           TextButton(onPressed: _chooseVoice, child: const Text('Voice')),
+          TextButton(onPressed: _openChat, child: const Text('AI chat')),
         ],
       ),
       body: Column(
