@@ -19,7 +19,16 @@ final class Words extends SpeechPart {
     this.languageTag,
     this.textBefore = ' ',
     this.formats = const [],
-  ]);
+  ]) : isSilent = false;
+
+  /// Creates a part that is on the screen, but the voice does not read it.
+  const Words.silent(
+    this.text, [
+    this.script = Script.other,
+    this.languageTag,
+    this.textBefore = ' ',
+    this.formats = const [],
+  ]) : isSilent = true;
 
   /// The text to speak.
   final String text;
@@ -44,6 +53,9 @@ final class Words extends SpeechPart {
   /// The voice does not use it. It is for drawing.
   final List<FormatRange> formats;
 
+  /// True if the voice does not read this part. See [Words.silent].
+  final bool isSilent;
+
   @override
   bool operator ==(Object other) =>
       other is Words &&
@@ -51,6 +63,7 @@ final class Words extends SpeechPart {
       other.script == script &&
       other.languageTag == languageTag &&
       other.textBefore == textBefore &&
+      other.isSilent == isSilent &&
       listEquals(other.formats, formats);
 
   @override
@@ -59,6 +72,7 @@ final class Words extends SpeechPart {
         script,
         languageTag,
         textBefore,
+        isSilent,
         Object.hashAll(formats),
       );
 }

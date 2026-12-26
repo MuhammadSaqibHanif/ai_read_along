@@ -7,6 +7,12 @@
 * `Words.formats`: which pieces of a part are bold, a heading and so on, if you draw the text yourself.
 * Screen readers can jump from heading to heading.
 * `sayAs`: words that the voice says in another way, for example "peace be upon him" for ﷺ, or "sequel" for SQL. The screen shows the text as it is, and the highlight stays on it.
+* `AiReadAlong.partsOfHtml`: reads an HTML page, for example an article. It keeps paragraphs, bold text, headings, lists, tables and code. With `hide` you take out elements like a menu.
+* `silent` in `partsOfHtml`, and `Words.silent`: text that is on the screen, but the voice does not read it.
+
+**Changed**
+
+* The package now uses the `html` package of the Dart team.
 
 ## 0.8.0
 

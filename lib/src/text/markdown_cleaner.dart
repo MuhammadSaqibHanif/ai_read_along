@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../model/text_format.dart';
+import 'web_address.dart';
 
 /// A clean text, and which pieces of it are bold, a heading and so on.
 typedef CleanText = ({String text, List<FormatRange> formats});
@@ -84,10 +85,6 @@ class MarkdownCleaner {
   static final _numberedLink = RegExp(
     r'(?<![A-Za-z0-9_])\[([^\[\]]*\p{L}[^\[\]]*)\]\[[^\[\]]*\]',
     unicode: true,
-  );
-  static final _webAddress = RegExp(
-    r'<?https?://(?:www\.)?([A-Za-z0-9.-]*[A-Za-z0-9])(?::\d+)?'
-    r'(?:[/?#](?:[!#-;=?-~]*[#-&*+/-9=@-Z_a-z~-])?)?>?',
   );
   static final _mail = RegExp(r'<([^<>\s@]+@[^<>\s@]+)>');
   static final _lineBreak = RegExp(r'<br[ \t]*/?>', caseSensitive: false);
@@ -264,19 +261,19 @@ class MarkdownCleaner {
     return row.toString();
   }
 
-  String _cleanInside(String text) => text
-      .replaceAllMapped(_picture, (m) => m[1]!)
-      .replaceAllMapped(_link, (m) => m[1]!)
-      .replaceAllMapped(_numberedLink, (m) => m[1]!)
-      .replaceAll(_noteNumber, '')
-      // Nobody wants to hear a long web address. The name of the site is enough.
-      .replaceAllMapped(_webAddress, (m) => m[1]!)
-      .replaceAllMapped(_mail, (m) => m[1]!)
-      .replaceAll(_lineBreak, '\n')
-      .replaceAllMapped(_strikes, _cleanStrikes)
-      .replaceAllMapped(_stars, _cleanStars)
-      .replaceAllMapped(_lines, _cleanLines)
-      .replaceAll('`', '');
+  String _cleanInside(String text) => shortenWebAddresses(
+        text
+            .replaceAllMapped(_picture, (m) => m[1]!)
+            .replaceAllMapped(_link, (m) => m[1]!)
+            .replaceAllMapped(_numberedLink, (m) => m[1]!)
+            .replaceAll(_noteNumber, ''),
+      )
+          .replaceAllMapped(_mail, (m) => m[1]!)
+          .replaceAll(_lineBreak, '\n')
+          .replaceAllMapped(_strikes, _cleanStrikes)
+          .replaceAllMapped(_stars, _cleanStars)
+          .replaceAllMapped(_lines, _cleanLines)
+          .replaceAll('`', '');
 
   // "**bold**" -> "bold", but "5 * 3", "5*3" and "2 ** 3" keep their sign.
   //

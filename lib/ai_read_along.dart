@@ -20,6 +20,8 @@ import 'src/model/speech_exception.dart';
 import 'src/model/speech_part.dart';
 import 'src/model/voice_map.dart';
 import 'src/text/add_formats.dart';
+import 'src/text/add_silence.dart';
+import 'src/text/html_reader.dart';
 import 'src/text/letter_count.dart';
 import 'src/text/long_text_cutter.dart';
 import 'src/text/markdown_cleaner.dart';
@@ -654,9 +656,38 @@ class AiReadAlong implements ReadAlongFlutterApi {
     return addFormats(const Segmenter().segment(text), formats);
   }
 
+  /// Takes the text out of an HTML page and cuts it into parts for
+  /// [speakParts] and `ReadAlongText`.
+  ///
+  /// ```dart
+  /// final parts = AiReadAlong.partsOfHtml(
+  ///   html,
+  ///   hide: 'nav, .advert',
+  ///   silent: '.arabic',
+  /// );
+  /// ```
+  ///
+  /// [hide] and [silent] are CSS selectors. The text of [hide] is not shown and
+  /// not read. The text of [silent] is shown, but the voice does not read it.
+  /// Scripts, styles, buttons and hidden elements are never in the text.
+  ///
+  /// The parts remember bold text, headings, lists and code, like [partsOf].
+  /// Do this one time for a page, not in every `build`.
+  static List<SpeechPart> partsOfHtml(
+    String html, {
+    String? hide,
+    String? silent,
+  }) {
+    final page = HtmlReader(hide: hide, silent: silent).read(html);
+    return addFormats(
+      addSilence(const Segmenter().segment(page.text), page.silent),
+      page.formats,
+    );
+  }
+
   /// Reads the [parts] one by one, each with the voice for its script.
   ///
-  /// Get the parts from [partsOf] or [Segmenter]. [voiceMap] chooses the
+  /// Get the parts from [partsOf], [partsOfHtml] or [Segmenter]. [voiceMap] chooses the
   /// voices. To start later in the text, set [startPart] (an index in [parts])
   /// and [startOffset] (a position in the text of that part).
   ///
@@ -759,7 +790,8 @@ class AiReadAlong implements ReadAlongFlutterApi {
   // True if the voice does not read this part.
   bool _isSilent(Words part) {
     final tag = part.languageTag;
-    return (tag == null && _voiceMap.skip.contains(part.script)) ||
+    return part.isSilent ||
+        (tag == null && _voiceMap.skip.contains(part.script)) ||
         _missingTags.contains(tag ?? _voiceMap.tagFor(part.script)) ||
         SpokenText.of(
           part.text,
@@ -997,8 +1029,9 @@ class AiReadAlong implements ReadAlongFlutterApi {
 
         _currentPart = i;
         switch (_parts[i]) {
-          case Words(:final script, :final languageTag)
-              when (languageTag == null && _voiceMap.skip.contains(script)) ||
+          case Words(:final script, :final languageTag, :final isSilent)
+              when isSilent ||
+                  (languageTag == null && _voiceMap.skip.contains(script)) ||
                   missingTags.contains(languageTag ?? _voiceMap.tagFor(script)):
             // Do not read this part. If we already read something since the
             // last pause, the next pause is still needed.

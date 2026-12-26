@@ -1,5 +1,5 @@
 name: ai_read_along
-description: "Text to speech with word-by-word highlight. A ready widget reads text and streamed AI answers aloud, scrolls with the voice and starts from the word you tap."
+description: "Text to speech with word-by-word highlight. A ready widget reads text, HTML and streamed AI answers aloud, scrolls with the voice and starts from the word you tap."
 version: 0.9.0
 repository: https://github.com/MuhammadSaqibHanif/ai_read_along
 issue_tracker: https://github.com/MuhammadSaqibHanif/ai_read_along/issues
@@ -17,6 +17,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  html: ^0.15.5
   meta: ^1.15.0
 
 dev_dependencies:

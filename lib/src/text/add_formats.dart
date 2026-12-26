@@ -32,8 +32,9 @@ List<SpeechPart> addFormats(List<SpeechPart> parts, List<FormatRange> formats) {
           format: f.format,
         ),
     ]..sort(_byPlace);
+    final create = part.isSilent ? Words.silent : Words.new;
     result.add(
-      Words(part.text, part.script, part.languageTag, part.textBefore, own),
+      create(part.text, part.script, part.languageTag, part.textBefore, own),
     );
     start = end;
   }
