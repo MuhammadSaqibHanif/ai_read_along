@@ -244,6 +244,15 @@ readAlong.volume = 0.5;   // from 0.0 to 1.0
 You can change all of them while the voice reads. The package does not save them, so
 save the `id` in your app if the user should keep the voice.
 
+**Male or female?** Android does not tell apps if a voice is male or female. So let the
+user listen to the voices of a language and choose one. This is a good idea for Islamic
+apps, for example. Without `setVoice`, the phone chooses, and its choice can change.
+
+```dart
+final arabic = await readAlong.voices(language: 'ar');
+readAlong.setVoice('ar-SA', arabic.first.id); // the same tag as in your VoiceMap
+```
+
 ## Words that the voice says in another way
 
 Some signs and short words sound wrong, or the voice skips them. Tell the voice what
@@ -387,6 +396,10 @@ If the download screen does not open, the user can find it:
 | Audio files | The voice cannot be saved to a file |
 | Web and desktop | Not supported yet |
 
+The package was tested on a real Android phone and on the iPhone simulator. The test on a
+real iPhone, with a real phone call, is still open. If something does not work on your
+phone, please open an [issue](https://github.com/MuhammadSaqibHanif/ai_read_along/issues).
+
 ## Coming from flutter_tts
 
 [flutter_tts](https://pub.dev/packages/flutter_tts) is a good choice when you need only
@@ -437,10 +450,14 @@ Hindi, Chinese and more.
 - [x] Read HTML, and keep bold text and headings on the screen
 - [x] Words that the voice says in another way
 - [x] An AI chat example with BLoC
-- [ ] Version 1.0.0, after more tests on real phones
+- [x] Version 1.0.0
+- [ ] Tests on a real iPhone
 
 Do you need something else? Please open an
 [issue](https://github.com/MuhammadSaqibHanif/ai_read_along/issues).
+
+Do you want to know how it works inside, and why? Read
+[DESIGN.md](https://github.com/MuhammadSaqibHanif/ai_read_along/blob/main/DESIGN.md).
 
 ## License
 

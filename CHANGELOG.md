@@ -1,3 +1,22 @@
+## 1.0.0
+
+The first stable version. From now on, a change that breaks your code comes only with
+2.0.0. New values in an enum like `SpeechError` can come earlier, so add a `_` case to your
+`switch`.
+
+**Fixed**
+
+* iOS: the screen could stand still for some seconds before the first word, while the iPhone loads the voice. Now this happens in the background.
+
+**New**
+
+* An AI chat example with BLoC. It reads each answer while it arrives.
+* README: what does not work on every phone, and a guide if you come from `flutter_tts`.
+* `DESIGN.md` explains how the package works inside.
+
+Tested on a real Android phone and on the iPhone simulator. The test on a real iPhone is
+still open.
+
 ## 0.9.0
 
 **New**
