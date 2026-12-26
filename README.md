@@ -17,7 +17,7 @@ ReadAlongPlayBar( // play, pause, next and previous sentence, speed
 ```
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/readme_demo.png" width="320" alt="ai_read_along demo: a Markdown answer, the clean text and a highlighted Arabic word">
+  <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/demo.gif" width="420" alt="An AI answer arrives, and the voice highlights every word while it reads">
 </p>
 
 - **A ready widget:** it highlights the word and the sentence, scrolls with the

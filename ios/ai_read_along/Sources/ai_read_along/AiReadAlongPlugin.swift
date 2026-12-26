@@ -12,7 +12,10 @@ final class TaggedUtterance: AVSpeechUtterance {
 // It is also the delegate of the speech engine, so iOS tells it which word is spoken.
 public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpeechSynthesizerDelegate {
   private let synthesizer = AVSpeechSynthesizer()
-  private let sound = SoundSession()
+  // The first time, iOS can need seconds to load a voice. On the main thread the
+  // screen would freeze. So the slow work waits here, one job after another.
+  private let queue = DispatchQueue(label: "ai_read_along", qos: .userInitiated)
+  private lazy var sound = SoundSession(queue: queue)
   // The "phone line" back to Dart (word events go through it).
   private var flutterApi: ReadAlongFlutterApi?
 
@@ -31,29 +34,39 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
   // Flutter closes, but the app can go on without it. Then nobody could stop the voice.
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
     flutterApi = nil
-    synthesizer.stopSpeaking(at: .immediate)
-    sound.giveBack()
+    queue.async {
+      self.synthesizer.stopSpeaking(at: .immediate)
+      self.sound.giveBack()
+    }
+  }
+
+  // Does the job on the queue, and sends the answer to Dart on the main thread.
+  private func answer<T>(
+    _ completion: @escaping (Result<T, Error>) -> Void, _ job: @escaping () throws -> T
+  ) {
+    queue.async {
+      let result = Result { try job() }
+      DispatchQueue.main.async { completion(result) }
+    }
   }
 
   // Dart asks: speak this text.
   func speak(request: SpeakRequest, completion: @escaping (Result<Void, Error>) -> Void) {
+    answer(completion) { try self.speak(request) }
+  }
+
+  private func speak(_ request: SpeakRequest) throws {
     // The voice that the app has chosen, or else the normal voice of this language.
     let chosen = request.voiceId.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
     // Without this check, iOS stays silent and tells nobody.
     guard let voice = chosen ?? AVSpeechSynthesisVoice(language: request.languageTag) else {
-      completion(
-        .failure(
-          PigeonError(
-            code: "language-not-supported",
-            message: "Cannot speak \(request.languageTag)",
-            details: nil)))
-      return
+      throw PigeonError(
+        code: "language-not-supported",
+        message: "Cannot speak \(request.languageTag)",
+        details: nil)
     }
     guard sound.take(request.audioMode) else {
-      completion(
-        .failure(
-          PigeonError(code: "audio-busy", message: "Another app has the sound", details: nil)))
-      return
+      throw PigeonError(code: "audio-busy", message: "Another app has the sound", details: nil)
     }
 
     let utterance = TaggedUtterance(string: request.text)
@@ -64,7 +77,6 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
     utterance.volume = Float(request.volume)
     synthesizer.stopSpeaking(at: .immediate)
     synthesizer.speak(utterance)
-    completion(.success(()))
   }
 
   // Dart sends 1.0 for the normal speed. iOS has its own numbers from 0 to 1,
@@ -97,29 +109,31 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
   func isLanguageAvailable(
     languageTag: String, completion: @escaping (Result<Bool, Error>) -> Void
   ) {
-    completion(.success(AVSpeechSynthesisVoice(language: languageTag) != nil))
+    answer(completion) { AVSpeechSynthesisVoice(language: languageTag) != nil }
   }
 
   // iOS shows only the voices that are on the phone, so nothing "needs a download".
   func voiceStatus(
     languageTag: String, completion: @escaping (Result<VoiceStatus, Error>) -> Void
   ) {
-    let voice = AVSpeechSynthesisVoice(language: languageTag)
-    completion(.success(voice == nil ? .notSupported : .ready))
+    answer(completion) {
+      AVSpeechSynthesisVoice(language: languageTag) == nil ? .notSupported : .ready
+    }
   }
 
   func voices(completion: @escaping (Result<[VoiceData], Error>) -> Void) {
-    let list = AVSpeechSynthesisVoice.speechVoices().map { voice in
-      VoiceData(
-        id: voice.identifier,
-        name: voice.name,
-        languageTag: voice.language,
-        // iOS: 1 = default, 2 = enhanced, 3 = premium. Android: 300, 400, 500.
-        quality: Int64(200 + voice.quality.rawValue * 100),
-        needsInternet: false,
-        isInstalled: true)
+    answer(completion) {
+      AVSpeechSynthesisVoice.speechVoices().map { voice in
+        VoiceData(
+          id: voice.identifier,
+          name: voice.name,
+          languageTag: voice.language,
+          // iOS: 1 = default, 2 = enhanced, 3 = premium. Android: 300, 400, 500.
+          quality: Int64(200 + voice.quality.rawValue * 100),
+          needsInternet: false,
+          isInstalled: true)
+      }
     }
-    completion(.success(list))
   }
 
   // Apple does not let an app open the voice settings.
@@ -134,12 +148,12 @@ public class AiReadAlongPlugin: NSObject, FlutterPlugin, ReadAlongHostApi, AVSpe
 
   // Dart asks: stop.
   func stop() throws {
-    synthesizer.stopSpeaking(at: .immediate)
+    queue.async { self.synthesizer.stopSpeaking(at: .immediate) }
   }
 
   // Dart says: the reading has ended.
   func releaseAudio() throws {
-    sound.release()
+    queue.async { self.sound.release() }
   }
 
   // Sends one event to Dart, on the main thread.

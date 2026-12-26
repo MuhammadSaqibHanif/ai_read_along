@@ -2,12 +2,15 @@ import AVFoundation
 
 // All sound of one app shares one "audio session" on iOS.
 // We borrow it before reading, and give it back at the end.
+// Everything here runs on the queue of the plugin. Only onLost and onBack are
+// called on the main thread.
 final class SoundSession: NSObject {
   // Something else needs the sound, for example a phone call.
   var onLost: () -> Void = {}
   // It is over, and iOS says that we may go on.
   var onBack: () -> Void = {}
 
+  private let queue: DispatchQueue
   private let session = AVAudioSession.sharedInstance()
   // What we asked iOS for. nil = we do not have the sound now.
   private var mode: ReadAlongAudioMode?
@@ -20,7 +23,8 @@ final class SoundSession: NSObject {
   // Changes on every take and release, so a late give back can see it is old.
   private var turn = 0
 
-  override init() {
+  init(queue: DispatchQueue) {
+    self.queue = queue
     super.init()
     NotificationCenter.default.addObserver(
       self, selector: #selector(interrupted(_:)),
@@ -65,7 +69,7 @@ final class SoundSession: NSObject {
   func release() {
     turn += 1
     let myTurn = turn
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+    queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
       guard let self = self, self.turn == myTurn else { return }
       self.giveBack()
     }
@@ -92,12 +96,12 @@ final class SoundSession: NSObject {
     else { return }
     let options = AVAudioSession.InterruptionOptions(
       rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-    DispatchQueue.main.async {
+    queue.async {
       if type == .began {
         self.mode = nil  // iOS has taken the sound, so we must ask again
-        self.onLost()
+        DispatchQueue.main.async { self.onLost() }
       } else if options.contains(.shouldResume) {
-        self.onBack()
+        DispatchQueue.main.async { self.onBack() }
       }
     }
   }
