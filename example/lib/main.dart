@@ -4,6 +4,7 @@ import 'package:ai_read_along/ai_read_along.dart';
 import 'package:flutter/material.dart';
 
 import 'chat/chat_page.dart';
+import 'languages_page.dart';
 
 void main() => runApp(
   MaterialApp(
@@ -132,14 +133,11 @@ class _DemoPageState extends State<DemoPage> {
     if (voice != null) _readAlong.setVoice('en-US', voice.id);
   }
 
-  // A second example: a chat with BLoC. See the folder lib/chat.
-  void _openChat() {
+  // More examples: a chat with BLoC in lib/chat, and a page with 10 languages.
+  void _open(Widget page) {
     unawaited(_readAlong.pause());
     unawaited(
-      Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => const ChatPage()),
-      ),
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page)),
     );
   }
 
@@ -156,10 +154,17 @@ class _DemoPageState extends State<DemoPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ai_read_along'),
+        title: const Text('Demo'),
         actions: [
           TextButton(onPressed: _chooseVoice, child: const Text('Voice')),
-          TextButton(onPressed: _openChat, child: const Text('AI chat')),
+          TextButton(
+            onPressed: () => _open(const LanguagesPage()),
+            child: const Text('Languages'),
+          ),
+          TextButton(
+            onPressed: () => _open(const ChatPage()),
+            child: const Text('AI chat'),
+          ),
         ],
       ),
       body: Column(

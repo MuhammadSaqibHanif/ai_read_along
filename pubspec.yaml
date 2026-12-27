@@ -38,5 +38,7 @@ flutter:
 screenshots:
   - description: 'The voice highlights every word of an AI answer'
     path: screenshots/demo.gif
+  - description: 'Hello in 10 languages, each with its own voice'
+    path: screenshots/languages.gif
   - description: 'Spoken word highlighted on iOS'
     path: screenshots/ios_highlight.png

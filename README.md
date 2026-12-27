@@ -17,8 +17,12 @@ ReadAlongPlayBar( // play, pause, next and previous sentence, speed
 ```
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/demo.gif" width="420" alt="An AI answer arrives, and the voice highlights every word while it reads">
+  <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/demo.gif" width="372" alt="An AI answer arrives, and the voice highlights every word while it reads">
+  <img src="https://raw.githubusercontent.com/MuhammadSaqibHanif/ai_read_along/main/screenshots/languages.gif" width="260" alt="The voice says hello in English, Chinese, Hindi, Spanish, Arabic, French, Portuguese, Russian, Urdu and German">
 </p>
+
+First: an AI answer, read while it arrives. Second: ten languages on an Android phone, each
+with its own voice (the waiting time between the voices is cut out).
 
 - **A ready widget:** it highlights the word and the sentence, scrolls with the
   voice, and starts to read from the word that the user taps.
@@ -330,6 +334,9 @@ ReadAlongText(readAlong: readAlong, parts: parts)
 readAlong.speakParts(parts);
 ```
 
+The [page with 10 languages](https://github.com/MuhammadSaqibHanif/ai_read_along/blob/main/example/lib/languages_page.dart)
+in the example app works like this.
+
 If you use a `VoiceMap`, give it to `ReadAlongText` too. It needs the map when a
 tap starts the reading.
 
@@ -405,6 +412,7 @@ If the download screen does not open, the user can find it:
 |---|---|
 | Android 5, 6 and 7 | The phone does not report single words. The sentence is highlighted, and `resume` starts at the beginning of the sentence |
 | Some Android voices | They do not report words either. Then you see the same as on Android 7 |
+| Changing the language | The phone loads the next voice first. On our Android test phone this took 1 to 4 seconds for each new language |
 | iPhone | An app cannot open the voice download screen, so the dialog shows the steps |
 | iPhone with Xcode 27 | Xcode 27 needs an app for iOS 15 or newer. Flutter 3.47 changes this in your project |
 | Sound with the screen off | Your app needs a background mode, see [above](#phone-calls-music-and-the-background). There are no buttons on the lock screen |
