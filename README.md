@@ -305,6 +305,11 @@ readAlong.speakMarkdown(
 );
 ```
 
+Hindi or Urdu in English letters ("kal milte hain, meeting at 5") also gets the English
+voice. Try the Hindi voice: `VoiceMap(latin: 'hi-IN')`. On my Android phone it was good for
+Roman Hindi, Roman Urdu and a mix with English, and the `ur-PK` voice was not. All Latin
+text then gets the Hindi voice, English sentences too.
+
 The voice can also skip a writing system. The text is still shown. For example, a
 phone voice should not read Quran verses (for HTML, see also `silent` above):
 
